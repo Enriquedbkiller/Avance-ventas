@@ -1,0 +1,1626 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Avance de Ventas — City Market Santa Fe</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+        colors: {
+          cm: {
+            bg: '#F6F7F8',
+            ink: '#1B2430',
+            gold: '#B08D57',
+            goldSoft: '#F3EDE2',
+            pos: '#14795A',
+            neg: '#C22F2F',
+          }
+        }
+      }
+    }
+  };
+</script>
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .drop-active { border-color: #B08D57 !important; background-color: rgba(176, 141, 87, 0.08) !important; }
+</style>
+</head>
+<body class="bg-cm-bg text-cm-ink dark:bg-[#0F141B] dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+<!-- Contenedor principal -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+  <!-- Toast / Mensaje no intrusivo -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-3 shadow-lg text-sm flex items-center gap-3">
+    <span id="toastDot" class="w-2.5 h-2.5 rounded-full bg-cm-gold shrink-0"></span>
+    <span id="toastText" class="text-slate-700 dark:text-slate-200"></span>
+  </div>
+
+  <!-- Encabezado ejecutivo -->
+  <header class="bg-cm-ink dark:bg-[#161E29] text-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-800">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wider uppercase bg-cm-gold/20 text-[#DFC498] border border-cm-gold/40">
+            Sucursal 379
+          </span>
+          <span class="text-xs text-slate-400">City Market</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">Avance de Ventas — City Market Santa Fe</h1>
+        <p class="text-sm text-slate-300">Tablero de seguimiento diario por división y sección</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="demo" type="button" class="px-4 py-2.5 rounded-xl bg-cm-gold hover:bg-[#9D7B48] text-white text-sm font-medium transition shadow-sm cursor-pointer">
+          Cargar datos de ejemplo
+        </button>
+        <button id="themeBtn" type="button" title="Alternar modo claro/oscuro" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 text-sm font-medium border border-white/10 transition cursor-pointer">
+          <span id="themeLabel">Modo oscuro</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de parámetros -->
+    <div class="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center gap-4 text-sm">
+      <label class="flex items-center gap-2 text-slate-200">
+        <span class="text-slate-400">Hoy es</span>
+        <input type="date" id="hoy" class="rounded-lg bg-white/10 border border-white/20 px-3 py-1.5 text-white focus:outline-none focus:ring-2 focus:ring-cm-gold">
+      </label>
+      <label class="flex items-center gap-2 text-slate-200">
+        <span class="text-slate-400">Incremento</span>
+        <input type="number" id="pct" value="10" step="0.5" class="w-20 rounded-lg bg-white/10 border border-white/20 px-3 py-1.5 text-white text-right tabular focus:outline-none focus:ring-2 focus:ring-cm-gold">
+        <span class="text-slate-400">%</span>
+      </label>
+      <div class="flex-1"></div>
+      <div id="basePill" class="flex items-center gap-2 text-xs bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-slate-300">
+        <span id="estDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span id="est">Buscando base guardada…</span>
+        <button id="clearBase" type="button" class="hidden ml-2 text-[#DFC498] hover:underline font-medium cursor-pointer">Borrar base</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tarjetas de KPIs -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Resumen de KPIs">
+    <!-- KPI 1: Venta de ayer -->
+    <div class="bg-white dark:bg-[#161E29] rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Venta de ayer</p>
+      <p id="kpiVenta" class="mt-2 text-2xl font-bold tabular text-cm-ink dark:text-white">—</p>
+      <p id="kpiVentaSub" class="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">Sube el reporte de Tableau</p>
+    </div>
+
+    <!-- KPI 2: Meta de hoy -->
+    <div class="bg-white dark:bg-[#161E29] rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Meta de hoy (364 días)</p>
+      <p id="kpiMeta" class="mt-2 text-2xl font-bold tabular text-cm-ink dark:text-white">—</p>
+      <p id="kpiMetaSub" class="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">Requiere base del año anterior</p>
+    </div>
+
+    <!-- KPI 3: Cumplimiento de ayer -->
+    <div class="bg-white dark:bg-[#161E29] rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cumplimiento de ayer</p>
+      <p id="kpiCump" class="mt-2 text-2xl font-bold tabular text-cm-ink dark:text-white">—</p>
+      <p id="kpiCumpSub" class="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">Real vs. proyectado (365 días)</p>
+    </div>
+
+    <!-- KPI 4: Mayor caída / crecimiento -->
+    <div class="bg-white dark:bg-[#161E29] rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Extremos del día</p>
+      <div class="mt-2 space-y-1.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-500 dark:text-slate-400 shrink-0">Mayor caída:</span>
+          <span id="kpiMin" class="font-semibold text-cm-neg dark:text-red-400 truncate">—</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-500 dark:text-slate-400 shrink-0">Mayor avance:</span>
+          <span id="kpiMax" class="font-semibold text-cm-pos dark:text-emerald-400 truncate">—</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Zonas de carga Drag & Drop -->
+  <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+    <!-- Archivo 1: Reporte de Tableau -->
+    <div id="dz1" class="relative bg-white dark:bg-[#161E29] rounded-2xl p-5 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-cm-gold transition flex items-start gap-4 cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-cm-goldSoft dark:bg-cm-gold/20 text-cm-gold flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold text-cm-ink dark:text-white">1. Reporte de Tableau (Venta de ayer)</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Arrastra tu Excel/CSV o haz clic. Columnas: Sección, Importe venta, comparativo y Var. Importe Venta.</p>
+        <p id="f1Status" class="text-xs font-medium text-cm-gold mt-2">Sin archivo cargado</p>
+      </div>
+      <input type="file" id="f1" accept=".xlsx,.xls,.csv" class="sr-only">
+    </div>
+
+    <!-- Archivo 2: Base año anterior -->
+    <div id="dz2" class="relative bg-white dark:bg-[#161E29] rounded-2xl p-5 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-cm-gold transition flex items-start gap-4 cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold text-cm-ink dark:text-white">2. Base del año anterior (Histórico)</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Se guarda en IndexedDB en tu navegador. Columnas: Fecha, División (opcional), Sección e Importe.</p>
+        <p id="f2Status" class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-2">Puedes actualizarla cuando gustes</p>
+      </div>
+      <input type="file" id="f2" accept=".xlsx,.xls,.csv" class="sr-only">
+    </div>
+
+    <!-- Archivo 3: Base de Decrementos -->
+    <div id="dz3" class="relative bg-white dark:bg-[#161E29] rounded-2xl p-5 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-cm-gold transition flex items-start gap-4 cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/20 text-cm-neg dark:text-red-400 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6L9 12.75l4.286-4.286a11.948 11.948 0 014.306 6.43l.776 2.898m0 0l3.182-5.511m-3.182 5.51l-5.511-3.181"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold text-cm-ink dark:text-white">3. Base de Decrementos (Aclaración)</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Excel/CSV con División, Sección, Producto, Importes, Unidades, Inventario y Tránsito.</p>
+        <p id="f3Status" class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-2">Sin archivo cargado</p>
+      </div>
+      <input type="file" id="f3" accept=".xlsx,.xls,.csv" class="sr-only">
+    </div>
+
+    <!-- Archivo 4: Acumulado Mensual -->
+    <div id="dz4" class="relative bg-white dark:bg-[#161E29] rounded-2xl p-5 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-cm-gold transition flex items-start gap-4 cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-cm-pos dark:text-emerald-400 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold text-cm-ink dark:text-white">4. Acumulado mensual (Venta diaria)</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Excel/CSV con Fecha (opcional), División (opcional), Sección e Importe para el avance del mes.</p>
+        <p id="f4Status" class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-2">Sin archivo cargado</p>
+      </div>
+      <input type="file" id="f4" accept=".xlsx,.xls,.csv" class="sr-only">
+    </div>
+  </section>
+
+  <!-- Navegación por Pestañas (Tabs) -->
+  <section class="bg-white dark:bg-[#161E29] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div class="border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex overflow-x-auto gap-1" role="tablist">
+      <button type="button" data-tab="tab3" class="tab-btn whitespace-nowrap px-4 py-3.5 text-sm font-semibold border-b-2 border-cm-gold text-cm-ink dark:text-white transition cursor-pointer">
+        Resumen Ejecutivo / Cumplimiento
+      </button>
+      <button type="button" data-tab="tab1" class="tab-btn whitespace-nowrap px-4 py-3.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-cm-ink dark:text-slate-400 dark:hover:text-white transition cursor-pointer">
+        Venta de ayer (Tableau)
+      </button>
+      <button type="button" data-tab="tab2" class="tab-btn whitespace-nowrap px-4 py-3.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-cm-ink dark:text-slate-400 dark:hover:text-white transition cursor-pointer">
+        Meta de hoy (364 días)
+      </button>
+      <button type="button" data-tab="tab4" class="tab-btn whitespace-nowrap px-4 py-3.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-cm-ink dark:text-slate-400 dark:hover:text-white transition cursor-pointer">
+        Aclaración de Decrementos
+      </button>
+      <button type="button" data-tab="tab5" class="tab-btn whitespace-nowrap px-4 py-3.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-cm-ink dark:text-slate-400 dark:hover:text-white transition cursor-pointer">
+        Avance Mensual
+      </button>
+    </div>
+
+    <!-- TAB 1 (Inicial): Cumplimiento de ayer + Gráfica -->
+    <div id="tab3" class="tab-panel p-4 sm:p-6 space-y-6">
+      <div id="chartCard" class="hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F141B]/60 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-semibold text-cm-ink dark:text-white">Comparativo visual: Venta real vs. Proyectado por división</h3>
+          <span class="text-xs text-slate-500 dark:text-slate-400">Ordenado por mayor brecha</span>
+        </div>
+        <div class="relative w-full h-72 sm:h-80">
+          <canvas id="compChart"></canvas>
+        </div>
+      </div>
+
+      <div id="o3">
+        <div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+          Sube el reporte de Tableau y la base histórica (o presiona <strong class="text-cm-gold">Cargar datos de ejemplo</strong>) para ver el cumplimiento de ayer.
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Venta de ayer (Tableau) -->
+    <div id="tab1" class="tab-panel hidden p-4 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <input id="search1" type="search" placeholder="Buscar sección…" class="w-full sm:w-72 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cm-gold">
+        <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0F141B] self-start">
+          <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-cm-ink dark:text-white shadow-sm cursor-pointer">Todas</button>
+          <button type="button" data-filter="neg" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer">Solo negativas</button>
+        </div>
+      </div>
+      <div id="o1">
+        <div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+          Sube el archivo de Tableau para consultar el desglose de venta de ayer.
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Meta de hoy (364 días) -->
+    <div id="tab2" class="tab-panel hidden p-4 sm:p-6 space-y-4">
+      <div id="o2">
+        <div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+          Sube la base del año anterior para proyectar la meta de hoy por división y sección.
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: Aclaración de Decrementos -->
+    <div id="tab4" class="tab-panel hidden p-4 sm:p-6 space-y-6">
+      <div id="o4">
+        <div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+          Sube la <strong class="text-cm-gold">Base de Decrementos</strong> (o presiona <strong class="text-cm-gold">Cargar datos de ejemplo</strong>) para analizar las caídas por División, Sección y Producto.
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: Avance Mensual -->
+    <div id="tab5" class="tab-panel hidden p-4 sm:p-6 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Compara el acumulado de venta diaria del mes contra la meta histórica (mismo mes del año anterior, sin incremento).</p>
+        <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0F141B]">
+          <button type="button" data-mmode="full" class="mes-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-cm-ink dark:text-white shadow-sm cursor-pointer">Mes completo</button>
+          <button type="button" data-mmode="mtd" class="mes-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer">Al día de hoy (MTD)</button>
+        </div>
+      </div>
+      <div id="o5">
+        <div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+          Sube el <strong class="text-cm-gold">Acumulado mensual</strong> (o presiona <strong class="text-cm-gold">Cargar datos de ejemplo</strong>) para calcular el avance del mes por total tienda, división y sección.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="text-center text-xs text-slate-400 pb-4">
+    Los archivos se procesan localmente en tu navegador. La base histórica se almacena en IndexedDB de este equipo.
+  </footer>
+</div>
+
+<script>
+// ================= Utilidades =================
+const $ = id => document.getElementById(id);
+let meta = null, hoyVenta = null, prueba = null;
+let dias = null;
+let ayerRows = [], filterAyer = 'all';
+let decRows = [], decSelectedSec = '', decSearchProd = '';
+let mesVentaRows = null, mesMode = 'full', mesPruebaMeta = null;
+let compChart = null;
+let toastTimer = null;
+
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const num = v => {
+  if (typeof v === 'number') return v;
+  let s = String(v ?? '').replace(/[$,%\s]/g, '');
+  if (/^\(.*\)$/.test(s)) s = '-' + s.slice(1, -1);
+  return Number(s) || 0;
+};
+const money = n => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const claseColor = n => n < 0 ? 'text-cm-neg dark:text-red-400' : 'text-cm-pos dark:text-emerald-400';
+
+function notify(msg, tone = 'gold') {
+  const colors = { gold: 'bg-cm-gold', pos: 'bg-cm-pos', neg: 'bg-cm-neg' };
+  $('toastDot').className = `w-2.5 h-2.5 rounded-full shrink-0 ${colors[tone] || colors.gold}`;
+  $('toastText').textContent = msg;
+  $('toast').classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 3200);
+}
+
+// ================= Modo Claro / Oscuro =================
+function applyTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  $('themeLabel').textContent = dark ? 'Modo claro' : 'Modo oscuro';
+  try { localStorage.setItem('cm_theme', dark ? 'dark' : 'light'); } catch {}
+  if (compChart) renderChartFromLast();
+}
+const savedTheme = (() => { try { return localStorage.getItem('cm_theme'); } catch { return null; } })();
+applyTheme(savedTheme === 'dark');
+$('themeBtn').onclick = () => applyTheme(!document.documentElement.classList.contains('dark'));
+
+// ================= IndexedDB (con respaldo a localStorage) =================
+const DB_NAME = 'citymarket_sf_ventas';
+const STORE_NAME = 'historico';
+const DB_KEY = 'dias_por_fecha';
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('IndexedDB no disponible'));
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbSet(data) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(data, DB_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function idbGet() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get(DB_KEY);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbClear() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).delete(DB_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function setEstado(texto, color = 'slate') {
+  const dotMap = { pos: 'bg-emerald-400', neg: 'bg-red-400', gold: 'bg-cm-gold', slate: 'bg-slate-400' };
+  $('estDot').className = `w-2 h-2 rounded-full ${dotMap[color] || dotMap.slate}`;
+  $('est').textContent = texto;
+}
+
+async function guardarBase() {
+  setEstado('Guardando base en IndexedDB…', 'gold');
+  try {
+    await idbSet(dias);
+    const n = Object.keys(dias).length;
+    setEstado(`Base guardada: ${n} día${n === 1 ? '' : 's'} registrado${n === 1 ? '' : 's'} (IndexedDB)`, 'pos');
+    $('clearBase').classList.remove('hidden');
+    notify(`Base histórica guardada (${n} días).`, 'pos');
+  } catch {
+    try {
+      localStorage.setItem('cm_base_fallback', JSON.stringify(dias));
+      const n = Object.keys(dias).length;
+      setEstado(`Base guardada en localStorage: ${n} días`, 'pos');
+      $('clearBase').classList.remove('hidden');
+    } catch {
+      setEstado('No se pudo guardar la base en el navegador.', 'neg');
+      notify('Error al guardar la base histórica.', 'neg');
+    }
+  }
+}
+
+async function cargarBase() {
+  try {
+    let d = null;
+    try { d = await idbGet(); } catch {}
+    if (!d) {
+      try { d = JSON.parse(localStorage.getItem('cm_base_fallback') || 'null'); } catch {}
+    }
+    if (d && Object.keys(d).length) {
+      dias = d;
+      const n = Object.keys(dias).length;
+      setEstado(`Base cargada: ${n} día${n === 1 ? '' : 's'} registrado${n === 1 ? '' : 's'}`, 'pos');
+      $('clearBase').classList.remove('hidden');
+      mostrar();
+    } else {
+      setEstado('Sin base histórica guardada', 'slate');
+      $('clearBase').classList.add('hidden');
+    }
+  } catch {
+    setEstado('No se pudo leer la base guardada.', 'neg');
+  }
+}
+
+$('clearBase').onclick = async () => {
+  try { await idbClear(); } catch {}
+  try { localStorage.removeItem('cm_base_fallback'); } catch {}
+  dias = null; meta = null;
+  $('kpiMeta').textContent = '—';
+  $('kpiMetaSub').textContent = 'Requiere base del año anterior';
+  $('o2').innerHTML = `<div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">Base eliminada. Sube una nueva base histórica cuando gustes.</div>`;
+  $('clearBase').classList.add('hidden');
+  setEstado('Sin base histórica guardada', 'slate');
+  avance();
+  notify('Base histórica eliminada.', 'gold');
+};
+
+// ================= Lectura de Excel / CSV =================
+async function leer(file) {
+  const buf = await file.arrayBuffer(), b = new Uint8Array(buf);
+  let wb;
+  if (/\.csv$/i.test(file.name)) {
+    const enc = b[0] === 255 && b[1] === 254 ? 'utf-16le' : 'utf-8';
+    let t = new TextDecoder(enc).decode(buf);
+    if (enc === 'utf-8' && t.includes('\ufffd')) t = new TextDecoder('windows-1252').decode(buf);
+    wb = XLSX.read(t, { type: 'string', raw: true });
+  } else wb = XLSX.read(buf);
+  return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+}
+
+function tabla(filas) {
+  const i = filas.findIndex(r => r.some(c => norm(c).includes('seccion')));
+  if (i < 0) throw Error('No encontré una columna "Sección".');
+  const h = filas[i].map(norm);
+  const col = (nombre, f) => {
+    const k = h.findIndex(f);
+    if (k < 0) throw Error('Falta la columna de ' + nombre + '. Encontré: ' + filas[i].join(', '));
+    return k;
+  };
+  return {
+    h, col,
+    sec: col('sección', x => x.includes('seccion')),
+    datos: filas.slice(i + 1).filter(r => r.some(c => c !== ''))
+  };
+}
+
+const esTotal = s => !s || norm(s).startsWith('total');
+const imp = x => x.includes('importe') && !x.includes('var') && !x.includes('comp');
+
+function fecha(v) {
+  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+  const s = String(v).trim();
+  const es = s.match(/^(\d{1,2})[\s\/-]([a-z]{3})[a-z.]*[\s\/-](\d{2}|\d{4})$/i);
+  if (es) {
+    const k = 'ene feb mar abr may jun jul ago sep oct nov dic'.split(' ').indexOf(es[2].toLowerCase()) + 1;
+    if (k) return `${es[3].length === 2 ? '20' : ''}${es[3]}-${String(k).padStart(2, '0')}-${es[1].padStart(2, '0')}`;
+  }
+  let m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  m = s.match(/^\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : '';
+}
+
+function sumar(t, colImp) {
+  const o = new Map();
+  for (const r of t.datos) {
+    const s = String(r[t.sec]).trim();
+    if (esTotal(s)) continue;
+    o.set(s, (o.get(s) || 0) + num(r[colImp]));
+  }
+  return o;
+}
+
+// ================= Procesamiento: 1. Venta de ayer =================
+function ayer(filas) {
+  const t = tabla(filas);
+  const a = t.col('Importe venta', imp);
+  const c = t.col('comparativo', x => x.includes('comp') && !x.includes('var') && !x.includes('fecha'));
+  const v = t.col('Var. Importe Venta', x => x.includes('var') && !x.includes('%'));
+
+  ayerRows = t.datos
+    .filter(r => !esTotal(String(r[t.sec]).trim()) && Math.round(num(r[v])) !== 0)
+    .map(r => ({ sec: String(r[t.sec]).trim(), venta: num(r[a]), comp: num(r[c]), vari: num(r[v]) }))
+    .sort((x, y) => x.vari - y.vari);
+
+  prueba = null;
+  hoyVenta = sumar(t, a);
+
+  // KPI Venta de ayer y extremos
+  const totV = ayerRows.reduce((q, r) => q + r.venta, 0);
+  const totC = ayerRows.reduce((q, r) => q + r.comp, 0);
+  const totVar = ayerRows.reduce((q, r) => q + r.vari, 0);
+  const pctVar = totC ? (totVar / totC * 100) : 0;
+
+  $('kpiVenta').textContent = money(totV);
+  $('kpiVentaSub').innerHTML = `<span class="${claseColor(totVar)} font-semibold">${totVar >= 0 ? '+' : ''}${pctVar.toFixed(1)}% vs año ant.</span> (${money(totVar)})`;
+
+  if (ayerRows.length) {
+    const minR = ayerRows[0];
+    const maxR = ayerRows[ayerRows.length - 1];
+    $('kpiMin').textContent = `${minR.sec} (${money(minR.vari)})`;
+    $('kpiMax').textContent = `${maxR.sec} (+${money(maxR.vari)})`;
+  }
+
+  renderAyer();
+  avance();
+}
+
+function renderAyer() {
+  if (!ayerRows.length) return;
+  const q = norm($('search1').value);
+  const filtered = ayerRows.filter(r =>
+    (!q || norm(r.sec).includes(q)) &&
+    (filterAyer === 'all' || r.vari < 0)
+  );
+
+  const totV = filtered.reduce((s, r) => s + r.venta, 0);
+  const totC = filtered.reduce((s, r) => s + r.comp, 0);
+  const totVar = filtered.reduce((s, r) => s + r.vari, 0);
+
+  const rowHtml = r => `
+    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+      <td class="px-4 py-2.5 text-left font-medium text-cm-ink dark:text-slate-100">${esc(r.sec)}</td>
+      <td class="px-4 py-2.5 text-right tabular">${money(r.venta)}</td>
+      <td class="px-4 py-2.5 text-right tabular text-slate-500 dark:text-slate-400">${money(r.comp)}</td>
+      <td class="px-4 py-2.5 text-right tabular font-semibold ${claseColor(r.vari)}">${money(r.vari)}</td>
+      <td class="px-4 py-2.5 text-right tabular font-semibold ${claseColor(r.vari)}">${r.comp ? (r.vari / r.comp * 100).toFixed(1) + '%' : '—'}</td>
+    </tr>`;
+
+  $('o1').innerHTML = `
+    <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+      <table class="w-full text-sm border-collapse">
+        <thead class="bg-slate-50 dark:bg-[#0F141B] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <tr>
+            <th class="px-4 py-3 text-left font-semibold">Sección</th>
+            <th class="px-4 py-3 text-right font-semibold">Venta ayer</th>
+            <th class="px-4 py-3 text-right font-semibold">Año anterior</th>
+            <th class="px-4 py-3 text-right font-semibold">Variación</th>
+            <th class="px-4 py-3 text-right font-semibold">% Var.</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          ${filtered.length ? filtered.map(rowHtml).join('') : `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Sin resultados para el filtro actual.</td></tr>`}
+        </tbody>
+        <tfoot class="bg-slate-50 dark:bg-[#0F141B] font-bold border-t border-slate-200 dark:border-slate-700">
+          <tr>
+            <td class="px-4 py-3 text-left">Total (${filtered.length} secciones)</td>
+            <td class="px-4 py-3 text-right tabular">${money(totV)}</td>
+            <td class="px-4 py-3 text-right tabular text-slate-500 dark:text-slate-400">${money(totC)}</td>
+            <td class="px-4 py-3 text-right tabular ${claseColor(totVar)}">${money(totVar)}</td>
+            <td class="px-4 py-3 text-right tabular ${claseColor(totVar)}">${totC ? (totVar / totC * 100).toFixed(1) + '%' : '—'}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>`;
+}
+
+// ================= Procesamiento: 2. Meta de hoy (364 días) =================
+function mostrar() {
+  if (!dias) return;
+  const d = new Date($('hoy').value + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 364);
+  const dia = d.toISOString().slice(0, 10);
+  if (!dias[dia]) {
+    meta = null;
+    $('kpiMeta').textContent = '—';
+    $('kpiMetaSub').textContent = `Sin dato del ${dia.split('-').reverse().join('/')}`;
+    $('o2').innerHTML = `<p class="text-sm text-cm-neg dark:text-red-400 py-4">La base no tiene ventas del ${dia.split('-').reverse().join('/')}.</p>`;
+    avance();
+    renderAvanceMensual();
+    return;
+  }
+  pintarMeta(dia, dias[dia]);
+  renderAvanceMensual();
+}
+
+async function base(filas) {
+  const t = tabla(filas);
+  const f = t.col('fecha', x => x.includes('fecha') || x.startsWith('dia'));
+  const a = t.col('importe', imp);
+  const dv = t.h.findIndex(x => x.includes('division'));
+  const nuevo = {};
+  for (const r of t.datos) {
+    const k = fecha(r[f]), s = String(r[t.sec]).trim();
+    if (!k || esTotal(s)) continue;
+    const c = (dv < 0 ? '' : String(r[dv]).trim()) + '\t' + s;
+    (nuevo[k] ??= {})[c] = (nuevo[k][c] || 0) + num(r[a]);
+  }
+  if (!Object.keys(nuevo).length) throw Error('No pude leer fechas en la base.');
+  dias = nuevo;
+  mostrar();
+  await guardarBase();
+}
+
+function pintarMeta(dia, datos) {
+  const pct = Number($('pct').value) || 0;
+  const f = 1 + pct / 100;
+  const divs = new Map();
+  meta = new Map();
+  for (const [c, v] of Object.entries(datos)) {
+    const [d, sec] = c.includes('\t') ? c.split('\t') : ['', c];
+    if (!divs.has(d)) divs.set(d, { t: 0, l: [] });
+    divs.get(d).t += v;
+    divs.get(d).l.push([sec, v]);
+    meta.set(sec, v * f);
+  }
+  const orden = [...divs].sort((x, y) => y[1].t - x[1].t);
+  const tot = orden.reduce((q, x) => q + x[1].t, 0);
+  const numSecs = Object.keys(datos).length;
+
+  $('kpiMeta').textContent = money(tot * f);
+  $('kpiMetaSub').textContent = `Ref. ${dia.split('-').reverse().join('/')} (+${pct}%)`;
+
+  const fmtPct = v => tot ? (v / tot * 100).toFixed(2) + '%' : '—';
+
+  // Tabla 1: Resumen por División
+  const divSummaryRows = orden.map(([d, o]) => `
+    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+      <td class="px-4 py-2.5 text-left font-medium text-cm-ink dark:text-slate-100">${esc(d || 'Sin división')}</td>
+      <td class="px-4 py-2.5 text-right tabular text-slate-600 dark:text-slate-300">${money(o.t)}</td>
+      <td class="px-4 py-2.5 text-right tabular font-semibold text-cm-ink dark:text-white">${money(o.t * f)}</td>
+      <td class="px-4 py-2.5 text-right tabular text-slate-500 dark:text-slate-400">${fmtPct(o.t)}</td>
+    </tr>`).join('');
+
+  // Tabla 2: Desglose jerárquico División -> Sección (expandible/colapsable)
+  const hierRows = orden.map(([d, o], idx) => {
+    const divName = d || 'Sin división';
+    const isOpen = norm(divName).includes('perecederos');
+    const secRows = o.l.sort((x, y) => y[1] - x[1]).map(([n, v]) => `
+      <tr data-parent="div-${idx}" class="${isOpen ? '' : 'hidden'} hover:bg-slate-50 dark:hover:bg-slate-800/30 transition">
+        <td class="px-4 py-2 text-left pl-10 text-slate-600 dark:text-slate-300">${esc(n)}</td>
+        <td class="px-4 py-2 text-right tabular text-slate-500 dark:text-slate-400">${money(v)}</td>
+        <td class="px-4 py-2 text-right tabular font-medium text-cm-ink dark:text-slate-200">${money(v * f)}</td>
+        <td class="px-4 py-2 text-right tabular text-slate-500 dark:text-slate-400">${fmtPct(v)}</td>
+      </tr>`).join('');
+
+    return `
+      <tr data-toggle="div-${idx}" class="div-toggle bg-slate-50/90 dark:bg-slate-800/50 font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        <td class="px-4 py-2.5 text-left text-cm-ink dark:text-white">
+          <span class="inline-flex items-center gap-2">
+            <span class="div-icon inline-flex items-center justify-center w-4 h-4 rounded border border-slate-300 dark:border-slate-600 text-[10px] leading-none text-slate-600 dark:text-slate-300">${isOpen ? '−' : '+'}</span>
+            ${esc(divName)}
+          </span>
+        </td>
+        <td class="px-4 py-2.5 text-right tabular text-slate-600 dark:text-slate-300">${money(o.t)}</td>
+        <td class="px-4 py-2.5 text-right tabular font-semibold text-cm-ink dark:text-white">${money(o.t * f)}</td>
+        <td class="px-4 py-2.5 text-right tabular text-slate-500 dark:text-slate-400">${fmtPct(o.t)}</td>
+      </tr>
+      ${secRows}`;
+  }).join('');
+
+  $('o2').innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <p class="text-xs text-slate-500 dark:text-slate-400">Referencia (364 días atrás): <strong class="text-cm-ink dark:text-white">${dia.split('-').reverse().join('/')}</strong> · ${numSecs} secciones</p>
+      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-cm-goldSoft dark:bg-cm-gold/20 text-cm-gold">Proyección +${pct}%</span>
+    </div>
+
+    <!-- Tabla 1: Resumen por División -->
+    <div class="space-y-2 mb-6">
+      <h3 class="text-sm font-semibold text-cm-ink dark:text-white">1. Resumen por División</h3>
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table class="w-full text-sm border-collapse">
+          <thead class="bg-slate-50 dark:bg-[#0F141B] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <tr>
+              <th class="px-4 py-3 text-left font-semibold">División</th>
+              <th class="px-4 py-3 text-right font-semibold">Año anterior</th>
+              <th class="px-4 py-3 text-right font-semibold">Proyectado +${pct}%</th>
+              <th class="px-4 py-3 text-right font-semibold">Participación</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${divSummaryRows}</tbody>
+          <tfoot class="bg-slate-50 dark:bg-[#0F141B] font-bold border-t border-slate-200 dark:border-slate-700">
+            <tr>
+              <td class="px-4 py-3 text-left">Total general</td>
+              <td class="px-4 py-3 text-right tabular">${money(tot)}</td>
+              <td class="px-4 py-3 text-right tabular text-cm-gold">${money(tot * f)}</td>
+              <td class="px-4 py-3 text-right tabular">100.00%</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tabla 2: Desglose jerárquico División -> Sección -->
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-semibold text-cm-ink dark:text-white">2. Desglose por División y Sección</h3>
+        <div class="flex items-center gap-2">
+          <button type="button" id="expandAllDivs" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition cursor-pointer">Expandir todo</button>
+          <button type="button" id="collapseAllDivs" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition cursor-pointer">Contraer todo</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table class="w-full text-sm border-collapse">
+          <thead class="bg-slate-50 dark:bg-[#0F141B] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <tr>
+              <th class="px-4 py-3 text-left font-semibold">División / Sección</th>
+              <th class="px-4 py-3 text-right font-semibold">Año anterior</th>
+              <th class="px-4 py-3 text-right font-semibold">Proyectado +${pct}%</th>
+              <th class="px-4 py-3 text-right font-semibold">Participación</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${hierRows}</tbody>
+          <tfoot class="bg-slate-50 dark:bg-[#0F141B] font-bold border-t border-slate-200 dark:border-slate-700">
+            <tr>
+              <td class="px-4 py-3 text-left">Total general</td>
+              <td class="px-4 py-3 text-right tabular">${money(tot)}</td>
+              <td class="px-4 py-3 text-right tabular text-cm-gold">${money(tot * f)}</td>
+              <td class="px-4 py-3 text-right tabular">100.00%</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>`;
+
+  // Lógica de expandir / contraer por división
+  $('o2').querySelectorAll('.div-toggle').forEach(tr => {
+    tr.onclick = () => {
+      const id = tr.dataset.toggle;
+      const children = $('o2').querySelectorAll(`tr[data-parent="${id}"]`);
+      const icon = tr.querySelector('.div-icon');
+      const willOpen = icon.textContent === '+';
+      icon.textContent = willOpen ? '−' : '+';
+      children.forEach(c => c.classList.toggle('hidden', !willOpen));
+    };
+  });
+
+  $('expandAllDivs').onclick = () => {
+    $('o2').querySelectorAll('tr[data-parent]').forEach(c => c.classList.remove('hidden'));
+    $('o2').querySelectorAll('.div-icon').forEach(i => i.textContent = '−');
+  };
+  $('collapseAllDivs').onclick = () => {
+    $('o2').querySelectorAll('tr[data-parent]').forEach(c => c.classList.add('hidden'));
+    $('o2').querySelectorAll('.div-icon').forEach(i => i.textContent = '+');
+  };
+
+  avance();
+}
+
+// ================= Procesamiento: 4. Aclaración de Decrementos =================
+function decrementos(filas) {
+  const idx = filas.findIndex(r => r.some(c => {
+    const k = norm(c);
+    return k.includes('seccion') || k.includes('producto') || k.includes('articulo');
+  }));
+  if (idx < 0) throw Error('No encontré las columnas de Sección o Producto en el archivo de decrementos.');
+  const h = filas[idx].map(norm);
+  const findCol = f => h.findIndex(f);
+
+  const cDiv = findCol(x => x.includes('division'));
+  const cSec = findCol(x => x.includes('seccion'));
+  const cProd = findCol(x => x.includes('producto') || x.includes('articulo') || x.includes('descripcion') || x.includes('etiquetas'));
+  const cImp = findCol(x => x.includes('importe') && x.includes('venta') && !x.includes('comp') && !x.includes('var'));
+  const cImpC = findCol(x => x.includes('importe') && x.includes('comp'));
+  const cImpV = findCol(x => x.includes('var') && x.includes('importe'));
+  const cUni = findCol(x => x.includes('unidad') && x.includes('venta') && !x.includes('comp') && !x.includes('var'));
+  const cUniC = findCol(x => x.includes('unidad') && x.includes('comp'));
+  const cUniV = findCol(x => x.includes('unidad') && x.includes('var'));
+  const cInv = findCol(x => x.includes('inventario'));
+  const cTra = findCol(x => x.includes('transito'));
+
+  if (cSec < 0 && cProd < 0) throw Error('Falta la columna de Sección o Producto.');
+
+  const datos = filas.slice(idx + 1).filter(r => r.some(c => c !== ''));
+  decRows = datos.map(r => {
+    const div = cDiv >= 0 ? String(r[cDiv] ?? '').trim() : 'Sin división';
+    const sec = cSec >= 0 ? String(r[cSec] ?? '').trim() : 'Sin sección';
+    const prod = cProd >= 0 ? String(r[cProd] ?? '').trim() : '';
+    const impV = cImp >= 0 ? num(r[cImp]) : 0;
+    const impC = cImpC >= 0 ? num(r[cImpC]) : 0;
+    const impVar = cImpV >= 0 ? num(r[cImpV]) : (impV - impC);
+    const uniV = cUni >= 0 ? num(r[cUni]) : 0;
+    const uniC = cUniC >= 0 ? num(r[cUniC]) : 0;
+    const uniVar = cUniV >= 0 ? num(r[cUniV]) : (uniV - uniC);
+    const inv = cInv >= 0 ? num(r[cInv]) : 0;
+    const tra = cTra >= 0 ? num(r[cTra]) : 0;
+    return { div, sec, prod, impV, impC, impVar, uniV, uniC, uniVar, inv, tra };
+  }).filter(x => !esTotal(x.sec) && (!x.prod || !esTotal(x.prod)));
+
+  if (!decRows.length) throw Error('No encontré filas válidas de decrementos.');
+  decSelectedSec = '';
+  decSearchProd = '';
+  renderDecrementos();
+}
+
+function renderDecrementos() {
+  if (!decRows.length) return;
+
+  // Agrupar por División
+  const divMap = new Map();
+  const secMap = new Map();
+  for (const r of decRows) {
+    if (!divMap.has(r.div)) divMap.set(r.div, { impV: 0, impC: 0, impVar: 0 });
+    const dm = divMap.get(r.div);
+    dm.impV += r.impV; dm.impC += r.impC; dm.impVar += r.impVar;
+
+    if (!secMap.has(r.sec)) secMap.set(r.sec, { impV: 0, impC: 0, impVar: 0, div: r.div });
+    const sm = secMap.get(r.sec);
+    sm.impV += r.impV; sm.impC += r.impC; sm.impVar += r.impVar;
+  }
+
+  const divList = [...divMap.entries()].sort((a, b) => a[1].impVar - b[1].impVar);
+  const secList = [...secMap.entries()].sort((a, b) => a[1].impVar - b[1].impVar);
+  const totImpV = divList.reduce((s, x) => s + x[1].impV, 0);
+  const totImpC = divList.reduce((s, x) => s + x[1].impC, 0);
+  const totImpVar = divList.reduce((s, x) => s + x[1].impVar, 0);
+
+  // Filtrar productos por sección seleccionada y búsqueda
+  const q = norm(decSearchProd);
+  const prodList = decRows
+    .filter(r => (!decSelectedSec || r.sec === decSelectedSec) && (!q || norm(r.prod).includes(q) || norm(r.sec).includes(q)))
+    .sort((a, b) => a.impVar - b.impVar);
+
+  const pTotV = prodList.reduce((s, x) => s + x.impV, 0);
+  const pTotC = prodList.reduce((s, x) => s + x.impC, 0);
+  const pTotVar = prodList.reduce((s, x) => s + x.impVar, 0);
+  const pTotPctV = pTotC ? (pTotV / pTotC * 100) : 0;
+  const pTotUV = prodList.reduce((s, x) => s + x.uniV, 0);
+  const pTotUC = prodList.reduce((s, x) => s + x.uniC, 0);
+  const pTotUPct = pTotUC ? (pTotUV / pTotUC * 100) : 0;
+  const pTotInv = prodList.reduce((s, x) => s + x.inv, 0);
+  const pTotTra = prodList.reduce((s, x) => s + x.tra, 0);
+  const divRowsHtml = divList.map(([name, o]) => {
+    const pct = o.impC ? (o.impVar / o.impC * 100) : 0;
+    return `
+    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+      <td class="px-3 py-2 text-left font-medium text-cm-ink dark:text-slate-100 whitespace-nowrap">${esc(name)}</td>
+      <td class="px-3 py-2 text-right tabular">${money(o.impV)}</td>
+      <td class="px-3 py-2 text-right tabular text-slate-500 dark:text-slate-400">${money(o.impC)}</td>
+      <td class="px-3 py-2 text-right tabular font-semibold ${claseColor(o.impVar)}">${money(o.impVar)}</td>
+      <td class="px-3 py-2 text-right tabular font-semibold ${claseColor(o.impVar)}">${o.impC ? (pct > 0 ? '+' : '') + pct.toFixed(1) + '%' : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  const secButtonsHtml = secList.map(([name]) => {
+    const active = decSelectedSec === name;
+    return `<button type="button" data-sec="${esc(name)}" class="dec-sec-btn px-2.5 py-1.5 rounded-lg border text-xs font-medium text-left truncate transition cursor-pointer ${active ? 'bg-cm-ink text-white border-cm-ink dark:bg-cm-gold dark:border-cm-gold dark:text-white shadow-sm' : 'bg-slate-50 dark:bg-[#0F141B] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-cm-gold'}">${esc(name)}</button>`;
+  }).join('');
+
+  const secRowsHtml = secList.map(([name, o]) => {
+    const active = decSelectedSec === name;
+    const pct = o.impC ? (o.impVar / o.impC * 100) : 0;
+    return `
+      <tr data-sec="${esc(name)}" class="dec-sec-row cursor-pointer transition ${active ? 'bg-cm-goldSoft/60 dark:bg-cm-gold/15' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+        <td class="px-3 py-2 text-left font-medium text-cm-ink dark:text-slate-100 whitespace-nowrap">${esc(name)}</td>
+        <td class="px-3 py-2 text-right tabular">${money(o.impV)}</td>
+        <td class="px-3 py-2 text-right tabular text-slate-500 dark:text-slate-400">${money(o.impC)}</td>
+        <td class="px-3 py-2 text-right tabular font-semibold ${claseColor(o.impVar)}">${money(o.impVar)}</td>
+        <td class="px-3 py-2 text-right tabular font-semibold ${claseColor(o.impVar)}">${o.impC ? (pct > 0 ? '+' : '') + pct.toFixed(1) + '%' : '—'}</td>
+      </tr>`;
+  }).join('');
+
+  const prodRowsHtml = prodList.slice(0, 200).map(r => {
+    const pctV = r.impC ? (r.impV / r.impC * 100) : 0;
+    const pctU = r.uniC ? (r.uniV / r.uniC * 100) : 0;
+    return `
+      <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+        <td class="px-3 py-2 text-left font-medium text-cm-ink dark:text-slate-100 whitespace-nowrap">${esc(r.prod || r.sec)}</td>
+        <td class="px-3 py-2 text-right tabular">${money(r.impV)}</td>
+        <td class="px-3 py-2 text-right tabular text-slate-500 dark:text-slate-400">${money(r.impC)}</td>
+        <td class="px-3 py-2 text-right tabular font-semibold ${claseColor(r.impVar)}">${money(r.impVar)}</td>
+        <td class="px-3 py-2 text-right tabular text-slate-600 dark:text-slate-300">${r.impC ? pctV.toFixed(2) + '%' : '0.00%'}</td>
+        <td class="px-3 py-2 text-right tabular">${r.uniV.toLocaleString('es-MX', { maximumFractionDigits: 2 })}</td>
+        <td class="px-3 py-2 text-right tabular text-slate-500 dark:text-slate-400">${r.uniC.toLocaleString('es-MX', { maximumFractionDigits: 2 })}</td>
+        <td class="px-3 py-2 text-right tabular text-slate-600 dark:text-slate-300">${r.uniC ? pctU.toFixed(2) + '%' : '0.00%'}</td>
+        <td class="px-3 py-2 text-right tabular ${r.inv < 0 ? 'text-cm-neg dark:text-red-400 font-semibold' : ''}">${r.inv.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</td>
+        <td class="px-3 py-2 text-right tabular">${r.tra.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</td>
+      </tr>`;
+  }).join('');
+
+  $('o4').innerHTML = `
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Columna izquierda: División + Sección -->
+      <div class="lg:col-span-5 space-y-5">
+        <div class="space-y-2">
+          <h3 class="text-sm font-semibold text-cm-ink dark:text-white">Resumen por División</h3>
+          <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-50 dark:bg-[#0F141B] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="px-3 py-2.5 text-left font-semibold">División</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Importe venta</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Importe comp.</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Var. Importe</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">% Var.</th>
+                </tr>
+                <tr class="bg-slate-100 dark:bg-slate-800/80 font-bold text-cm-ink dark:text-white border-t border-slate-200 dark:border-slate-700 normal-case">
+                  <td class="px-3 py-2.5 text-left">Total general</td>
+                  <td class="px-3 py-2.5 text-right tabular">${money(totImpV)}</td>
+                  <td class="px-3 py-2.5 text-right tabular text-slate-600 dark:text-slate-300">${money(totImpC)}</td>
+                  <td class="px-3 py-2.5 text-right tabular ${claseColor(totImpVar)}">${money(totImpVar)}</td>
+                  <td class="px-3 py-2.5 text-right tabular ${claseColor(totImpVar)}">${totImpC ? ((totImpVar / totImpC * 100) > 0 ? '+' : '') + (totImpVar / totImpC * 100).toFixed(1) + '%' : '—'}</td>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${divRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-sm font-semibold text-cm-ink dark:text-white">Secciones ordenadas por mayor decremento</h3>
+          <div class="overflow-x-auto max-h-96 rounded-xl border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-xs border-collapse">
+              <thead class="sticky top-0 bg-slate-50 dark:bg-[#0F141B] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="px-3 py-2.5 text-left font-semibold">Sección</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Importe venta</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Importe comp.</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Var. Importe</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">% Var.</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${secRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Columna derecha: Selector de sección + Productos -->
+      <div class="lg:col-span-7 space-y-5">
+        <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F141B]/60 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-cm-ink dark:text-white">Selecciona tu sección</h3>
+            <button type="button" id="decClearSec" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-cm-gold cursor-pointer">
+              Ver todas (${secList.length})
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1">
+            ${secButtonsHtml}
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-cm-ink dark:text-white">
+              Productos ${decSelectedSec ? `· <span class="text-cm-gold">${esc(decSelectedSec)}</span>` : '(Todas las secciones)'}
+            </h3>
+            <input id="decSearchInput" type="search" value="${esc(decSearchProd)}" placeholder="Buscar producto…" class="w-full sm:w-64 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-cm-gold">
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-50 dark:bg-[#0F141B] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="px-3 py-2.5 text-left font-semibold">Producto</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Importe venta</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Importe comp.</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Var. Importe</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">% venta var</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Unid. venta</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Unid. comp.</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">% unid. var</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Inventario</th>
+                  <th class="px-3 py-2.5 text-right font-semibold">Tránsito</th>
+                </tr>
+                <tr class="bg-slate-100 dark:bg-slate-800/80 font-bold text-cm-ink dark:text-white border-t border-slate-200 dark:border-slate-700 normal-case">
+                  <td class="px-3 py-2.5 text-left">Total (${prodList.length})</td>
+                  <td class="px-3 py-2.5 text-right tabular">${money(pTotV)}</td>
+                  <td class="px-3 py-2.5 text-right tabular text-slate-600 dark:text-slate-300">${money(pTotC)}</td>
+                  <td class="px-3 py-2.5 text-right tabular ${claseColor(pTotVar)}">${money(pTotVar)}</td>
+                  <td class="px-3 py-2.5 text-right tabular">${pTotC ? pTotPctV.toFixed(0) + '%' : '—'}</td>
+                  <td class="px-3 py-2.5 text-right tabular">${pTotUV.toLocaleString('es-MX', { maximumFractionDigits: 2 })}</td>
+                  <td class="px-3 py-2.5 text-right tabular text-slate-600 dark:text-slate-300">${pTotUC.toLocaleString('es-MX', { maximumFractionDigits: 2 })}</td>
+                  <td class="px-3 py-2.5 text-right tabular">${pTotUC ? pTotUPct.toFixed(0) + '%' : '—'}</td>
+                  <td class="px-3 py-2.5 text-right tabular">${pTotInv.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</td>
+                  <td class="px-3 py-2.5 text-right tabular">${pTotTra.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</td>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                ${prodRowsHtml || `<tr><td colspan="10" class="px-3 py-6 text-center text-slate-400">Sin productos para el filtro actual.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${prodList.length > 200 ? `<p class="text-[11px] text-slate-400">Mostrando los 200 productos con mayor decremento. Usa el filtro de sección o el buscador para ver más.</p>` : ''}
+        </div>
+      </div>
+    </div>`;
+
+  // Eventos de interacción
+  $('o4').querySelectorAll('.dec-sec-btn, .dec-sec-row').forEach(el => {
+    el.onclick = () => {
+      const sec = el.dataset.sec;
+      decSelectedSec = decSelectedSec === sec ? '' : sec;
+      renderDecrementos();
+    };
+  });
+  $('decClearSec').onclick = () => { decSelectedSec = ''; renderDecrementos(); };
+  $('decSearchInput').oninput = e => {
+    decSearchProd = e.target.value;
+    const pos = e.target.selectionStart;
+    renderDecrementos();
+    const inp = $('decSearchInput');
+    if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+  };
+}
+
+// ================= Procesamiento: 5. Avance Mensual =================
+function acumuladoMensual(filas) {
+  const t = tabla(filas);
+  const a = t.col('importe', imp);
+  const dv = t.h.findIndex(x => x.includes('division'));
+  const fc = t.h.findIndex(x => x.includes('fecha') || x.startsWith('dia'));
+
+  const rows = [];
+  for (const r of t.datos) {
+    const s = String(r[t.sec] ?? '').trim();
+    if (esTotal(s)) continue;
+    const d = dv >= 0 ? String(r[dv] ?? '').trim() : '';
+    const k = fc >= 0 ? fecha(r[fc]) : '';
+    const v = num(r[a]);
+    if (!v) continue;
+    rows.push({ div: d, sec: s, fecha: k, imp: v });
+  }
+  if (!rows.length) throw Error('No encontré filas válidas en el archivo de acumulado mensual.');
+  mesVentaRows = rows;
+  mesPruebaMeta = null;
+  renderAvanceMensual();
+}
+
+function renderAvanceMensual() {
+  if (!mesVentaRows && !mesPruebaMeta) return;
+
+  const hoyStr = $('hoy').value;
+  const hoyDate = new Date(hoyStr + 'T12:00:00Z');
+  const targetYear = hoyDate.getUTCFullYear();
+  const targetMonth = hoyDate.getUTCMonth(); // 0-11
+  const targetDay = hoyDate.getUTCDate();
+
+  // Mismo mes del año anterior en el histórico (sin incremento)
+  const refYear = targetYear - 1;
+  const refPrefix = `${refYear}-${String(targetMonth + 1).padStart(2, '0')}`;
+  const mesNombres = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+  // Construir mapa de meta histórica (por división\tsec) y diccionario de división por sección
+  const metaSec = new Map();
+  const secToDiv = new Map();
+  let diasMetaCount = 0;
+
+  if (mesPruebaMeta) {
+    for (const [k, v] of Object.entries(mesPruebaMeta)) {
+      const [d, s] = k.includes('\t') ? k.split('\t') : ['Sin división', k];
+      metaSec.set(s, (metaSec.get(s) || 0) + v);
+      if (d) secToDiv.set(s, d);
+    }
+    diasMetaCount = mesMode === 'mtd' ? targetDay : 31;
+  } else if (dias) {
+    for (const [dayKey, obj] of Object.entries(dias)) {
+      if (!dayKey.startsWith(refPrefix)) continue;
+      const dayNum = Number(dayKey.slice(8, 10));
+      if (mesMode === 'mtd' && dayNum > targetDay) continue;
+      diasMetaCount++;
+      for (const [k, v] of Object.entries(obj)) {
+        const [d, s] = k.includes('\t') ? k.split('\t') : ['Sin división', k];
+        metaSec.set(s, (metaSec.get(s) || 0) + v);
+        if (d) secToDiv.set(s, d);
+      }
+    }
+  }
+
+  // Agrupar venta real acumulada por sección
+  const realSec = new Map();
+  const targetPrefix = `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}`;
+  const hasFechas = mesVentaRows && mesVentaRows.some(r => r.fecha);
+
+  if (mesVentaRows) {
+    for (const r of mesVentaRows) {
+      if (hasFechas && r.fecha && !r.fecha.startsWith(targetPrefix)) continue;
+      realSec.set(r.sec, (realSec.get(r.sec) || 0) + r.imp);
+      if (r.div && !secToDiv.has(r.sec)) secToDiv.set(r.sec, r.div);
+    }
+  }
+
+  // Unificar todas las secciones y agrupar por división
+  const allSecs = new Set([...realSec.keys(), ...metaSec.keys()]);
+  const divs = new Map();
+  let totReal = 0, totMeta = 0;
+
+  for (const s of allSecs) {
+    const rVal = realSec.get(s) || 0;
+    const mVal = metaSec.get(s) || 0;
+    if (!rVal && !mVal) continue;
+    const d = secToDiv.get(s) || 'Sin división';
+    if (!divs.has(d)) divs.set(d, { real: 0, meta: 0, secs: [] });
+    const dvObj = divs.get(d);
+    dvObj.real += rVal;
+    dvObj.meta += mVal;
+    dvObj.secs.push({ sec: s, real: rVal, meta: mVal });
+    totReal += rVal;
+    totMeta += mVal;
+  }
+
+  const totDif = totReal - totMeta;
+  const totPct = totMeta > 0 ? (totReal / totMeta * 100) : 0;
+  const ordenDivs = [...divs.entries()].sort((a, b) => b[1].real - a[1].real || b[1].meta - a[1].meta);
+
+  const barHtml = (r, m) => {
+    const p = m > 0 ? (r / m * 100) : 0;
+    const barColor = p >= 100 ? 'bg-cm-pos' : p >= 92 ? 'bg-cm-gold' : 'bg-cm-neg';
+    return `
+      <div class="flex items-center justify-end gap-2">
+        <div class="w-16 sm:w-24 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+          <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width:${Math.max(0, Math.min(p, 100))}%"></div>
+        </div>
+        <span class="tabular text-xs font-semibold w-11 text-right">${m > 0 ? p.toFixed(1) + '%' : '—'}</span>
+      </div>`;
+  };
+
+  // Resumen Total Tienda (KPIs)
+  const kpiCards = `
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F141B]/60 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Venta acumulada</p>
+        <p class="mt-1 text-xl font-bold tabular text-cm-ink dark:text-white">${money(totReal)}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${mesNombres[targetMonth]} ${targetYear}</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F141B]/60 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Meta ${mesMode === 'mtd' ? 'al día ' + targetDay : 'mensual'}</p>
+        <p class="mt-1 text-xl font-bold tabular text-cm-gold">${money(totMeta)}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Base ${mesNombres[targetMonth]} ${refYear}</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F141B]/60 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">% Avance tienda</p>
+        <p class="mt-1 text-xl font-bold tabular ${totPct >= 100 ? 'text-cm-pos dark:text-emerald-400' : totPct >= 92 ? 'text-cm-gold' : 'text-cm-neg dark:text-red-400'}">${totMeta > 0 ? totPct.toFixed(1) + '%' : '—'}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${diasMetaCount} días de referencia en base</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F141B]/60 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Diferencia vs. Meta</p>
+        <p class="mt-1 text-xl font-bold tabular ${claseColor(totDif)}">${totDif >= 0 ? '+' : ''}${money(totDif)}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${totDif >= 0 ? 'Arriba de objetivo' : 'Por alcanzar'}</p>
+      </div>
+    </div>`;
+
+  // Tabla 1: Avance por División
+  const divRows = ordenDivs.map(([d, o]) => {
+    const dif = o.real - o.meta;
+    return `
+      <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+        <td class="px-4 py-2.5 text-left font-medium text-cm-ink dark:text-slate-100">${esc(d)}</td>
+        <td class="px-4 py-2.5 text-right tabular">${money(o.real)}</td>
+        <td class="px-4 py-2.5 text-right tabular text-slate-500 dark:text-slate-400">${money(o.meta)}</td>
+        <td class="px-4 py-2.5">${barHtml(o.real, o.meta)}</td>
+        <td class="px-4 py-2.5 text-right tabular font-semibold ${claseColor(dif)}">${dif >= 0 ? '+' : ''}${money(dif)}</td>
+      </tr>`;
+  }).join('');
+
+  // Tabla 2: Desglose División -> Sección (expandible)
+  const hierRows = ordenDivs.map(([d, o], idx) => {
+    const isOpen = idx === 0;
+    const difD = o.real - o.meta;
+    const secRows = o.secs.sort((a, b) => b.real - a.real || b.meta - a.meta).map(s => {
+      const difS = s.real - s.meta;
+      return `
+        <tr data-mparent="mdiv-${idx}" class="${isOpen ? '' : 'hidden'} hover:bg-slate-50 dark:hover:bg-slate-800/30 transition">
+          <td class="px-4 py-2 text-left pl-10 text-slate-600 dark:text-slate-300">${esc(s.sec)}</td>
+          <td class="px-4 py-2 text-right tabular">${money(s.real)}</td>
+          <td class="px-4 py-2 text-right tabular text-slate-500 dark:text-slate-400">${money(s.meta)}</td>
+          <td class="px-4 py-2">${barHtml(s.real, s.meta)}</td>
+          <td class="px-4 py-2 text-right tabular font-medium ${claseColor(difS)}">${difS >= 0 ? '+' : ''}${money(difS)}</td>
+        </tr>`;
+    }).join('');
+
+    return `
+      <tr data-mtoggle="mdiv-${idx}" class="mdiv-toggle bg-slate-50/90 dark:bg-slate-800/50 font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        <td class="px-4 py-2.5 text-left text-cm-ink dark:text-white">
+          <span class="inline-flex items-center gap-2">
+            <span class="mdiv-icon inline-flex items-center justify-center w-4 h-4 rounded border border-slate-300 dark:border-slate-600 text-[10px] leading-none text-slate-600 dark:text-slate-300">${isOpen ? '−' : '+'}</span>
+            ${esc(d)}
+          </span>
+        </td>
+        <td class="px-4 py-2.5 text-right tabular">${money(o.real)}</td>
+        <td class="px-4 py-2.5 text-right tabular text-slate-500 dark:text-slate-400">${money(o.meta)}</td>
+        <td class="px-4 py-2.5">${barHtml(o.real, o.meta)}</td>
+        <td class="px-4 py-2.5 text-right tabular ${claseColor(difD)}">${difD >= 0 ? '+' : ''}${money(difD)}</td>
+      </tr>
+      ${secRows}`;
+  }).join('');
+
+  $('o5').innerHTML = `
+    <div class="space-y-6">
+      ${kpiCards}
+
+      ${!totMeta ? `<p class="text-xs text-cm-neg dark:text-red-400">No se encontraron datos de <strong>${mesNombres[targetMonth]} ${refYear}</strong> en la base histórica guardada para calcular la meta mensual.</p>` : ''}
+
+      <div class="space-y-2">
+        <h3 class="text-sm font-semibold text-cm-ink dark:text-white">1. Avance por División</h3>
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-sm border-collapse">
+            <thead class="bg-slate-50 dark:bg-[#0F141B] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">División</th>
+                <th class="px-4 py-3 text-right font-semibold">Venta acumulada</th>
+                <th class="px-4 py-3 text-right font-semibold">Meta año ant.</th>
+                <th class="px-4 py-3 text-right font-semibold">% Avance</th>
+                <th class="px-4 py-3 text-right font-semibold">Diferencia</th>
+              </tr>
+              <tr class="bg-slate-100 dark:bg-slate-800/80 font-bold text-cm-ink dark:text-white border-t border-slate-200 dark:border-slate-700 normal-case">
+                <td class="px-4 py-3 text-left">Total tienda</td>
+                <td class="px-4 py-3 text-right tabular">${money(totReal)}</td>
+                <td class="px-4 py-3 text-right tabular text-cm-gold">${money(totMeta)}</td>
+                <td class="px-4 py-3">${barHtml(totReal, totMeta)}</td>
+                <td class="px-4 py-3 text-right tabular ${claseColor(totDif)}">${totDif >= 0 ? '+' : ''}${money(totDif)}</td>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${divRows}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-cm-ink dark:text-white">2. Avance por División y Sección</h3>
+          <div class="flex items-center gap-2">
+            <button type="button" id="mExpandAll" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition cursor-pointer">Expandir todo</button>
+            <button type="button" id="mCollapseAll" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition cursor-pointer">Contraer todo</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-sm border-collapse">
+            <thead class="bg-slate-50 dark:bg-[#0F141B] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">División / Sección</th>
+                <th class="px-4 py-3 text-right font-semibold">Venta acumulada</th>
+                <th class="px-4 py-3 text-right font-semibold">Meta año ant.</th>
+                <th class="px-4 py-3 text-right font-semibold">% Avance</th>
+                <th class="px-4 py-3 text-right font-semibold">Diferencia</th>
+              </tr>
+              <tr class="bg-slate-100 dark:bg-slate-800/80 font-bold text-cm-ink dark:text-white border-t border-slate-200 dark:border-slate-700 normal-case">
+                <td class="px-4 py-3 text-left">Total tienda</td>
+                <td class="px-4 py-3 text-right tabular">${money(totReal)}</td>
+                <td class="px-4 py-3 text-right tabular text-cm-gold">${money(totMeta)}</td>
+                <td class="px-4 py-3">${barHtml(totReal, totMeta)}</td>
+                <td class="px-4 py-3 text-right tabular ${claseColor(totDif)}">${totDif >= 0 ? '+' : ''}${money(totDif)}</td>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${hierRows}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>`;
+
+  $('o5').querySelectorAll('.mdiv-toggle').forEach(tr => {
+    tr.onclick = () => {
+      const id = tr.dataset.mtoggle;
+      const children = $('o5').querySelectorAll(`tr[data-mparent="${id}"]`);
+      const icon = tr.querySelector('.mdiv-icon');
+      const willOpen = icon.textContent === '+';
+      icon.textContent = willOpen ? '−' : '+';
+      children.forEach(c => c.classList.toggle('hidden', !willOpen));
+    };
+  });
+  $('mExpandAll').onclick = () => {
+    $('o5').querySelectorAll('tr[data-mparent]').forEach(c => c.classList.remove('hidden'));
+    $('o5').querySelectorAll('.mdiv-icon').forEach(i => i.textContent = '−');
+  };
+  $('mCollapseAll').onclick = () => {
+    $('o5').querySelectorAll('tr[data-mparent]').forEach(c => c.classList.add('hidden'));
+    $('o5').querySelectorAll('.mdiv-icon').forEach(i => i.textContent = '+');
+  };
+}
+
+let lastAvanceList = [];
+
+function renderChartFromLast() {
+  if (!lastAvanceList.length) {
+    $('chartCard').classList.add('hidden');
+    return;
+  }
+
+  // Mapa sección -> división usando el histórico (dias)
+  const secToDiv = new Map();
+  if (dias) {
+    for (const obj of Object.values(dias)) {
+      for (const k of Object.keys(obj)) {
+        if (k.includes('\t')) {
+          const [d, s] = k.split('\t');
+          if (d && s) secToDiv.set(s, d);
+        }
+      }
+    }
+  }
+
+  // Agrupar venta real y proyectado por división
+  const divMap = new Map();
+  for (const [sec, real, obj] of lastAvanceList) {
+    const divName = secToDiv.get(sec) || 'Sin división';
+    const cur = divMap.get(divName) || [0, 0];
+    cur[0] += real;
+    cur[1] += obj;
+    divMap.set(divName, cur);
+  }
+  const divList = [...divMap.entries()]
+    .map(([d, [real, obj]]) => [d, real, obj])
+    .sort((a, b) => (a[1] - a[2]) - (b[1] - b[2]));
+
+  $('chartCard').classList.remove('hidden');
+  const dark = document.documentElement.classList.contains('dark');
+  const textColor = dark ? '#CBD5E1' : '#475569';
+  const gridColor = dark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.25)';
+
+  if (compChart) compChart.destroy();
+  const ctx = $('compChart').getContext('2d');
+  compChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: divList.map(x => x[0]),
+      datasets: [
+        {
+          label: 'Venta real',
+          data: divList.map(x => x[1]),
+          backgroundColor: '#1B2430',
+          hoverBackgroundColor: '#2E3B4E',
+          borderRadius: 4,
+          barPercentage: 0.78,
+        },
+        {
+          label: 'Proyectado',
+          data: divList.map(x => x[2]),
+          backgroundColor: '#B08D57',
+          hoverBackgroundColor: '#9D7B48',
+          borderRadius: 4,
+          barPercentage: 0.78,
+        }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: textColor, font: { family: 'Inter', size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: c => `${c.dataset.label}: ${money(c.raw)}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: gridColor },
+          ticks: {
+            color: textColor,
+            callback: v => '$' + (v / 1000).toFixed(0) + 'k'
+          }
+        },
+        y: {
+          grid: { display: false },
+          ticks: { color: textColor, font: { family: 'Inter', size: 11 } }
+        }
+      }
+    }
+  });
+}
+
+function avance() {
+  if (!hoyVenta) {
+    lastAvanceList = [];
+    $('chartCard').classList.add('hidden');
+    return;
+  }
+  const d = new Date($('hoy').value + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 365);
+  const ref = d.toISOString().slice(0, 10);
+  const datos = prueba || dias?.[ref];
+
+  if (!datos) {
+    lastAvanceList = [];
+    $('chartCard').classList.add('hidden');
+    $('kpiCump').textContent = '—';
+    $('kpiCumpSub').textContent = `Falta base del ${ref.split('-').reverse().join('/')}`;
+    $('o3').innerHTML = `<p class="text-sm text-slate-500 dark:text-slate-400 py-4">Falta en la base el <strong class="text-cm-ink dark:text-white">${ref.split('-').reverse().join('/')}</strong> para comparar el cumplimiento de ayer.</p>`;
+    return;
+  }
+
+  const f = 1 + (Number($('pct').value) || 0) / 100;
+  const obj = new Map();
+  for (const [c, v] of Object.entries(datos)) {
+    const n = c.split('\t').pop();
+    obj.set(n, (obj.get(n) || 0) + v * f);
+  }
+
+  const l = [...new Set([...obj.keys(), ...hoyVenta.keys()])]
+    .map(n => [n, hoyVenta.get(n) || 0, obj.get(n) || 0])
+    .filter(x => x[1] || x[2])
+    .sort((x, y) => (x[1] - x[2]) - (y[1] - y[2]));
+
+  lastAvanceList = l;
+  const totReal = l.reduce((q, x) => q + x[1], 0);
+  const totObj = l.reduce((q, x) => q + x[2], 0);
+  const totDif = totReal - totObj;
+  const totPct = totObj > 0 ? totReal / totObj * 100 : 0;
+
+  $('kpiCump').textContent = totObj > 0 ? `${totPct.toFixed(1)}%` : '—';
+  $('kpiCump').className = `mt-2 text-2xl font-bold tabular ${totPct >= 100 ? 'text-cm-pos dark:text-emerald-400' : totPct >= 92 ? 'text-cm-gold' : 'text-cm-neg dark:text-red-400'}`;
+  $('kpiCumpSub').innerHTML = `<span class="${claseColor(totDif)} font-semibold">${totDif >= 0 ? '+' : ''}${money(totDif)}</span> vs. meta (${money(totObj)})`;
+
+  renderChartFromLast();
+
+  const rowHtml = (n, v, m) => {
+    const p = m > 0 ? v / m * 100 : 0;
+    const dif = v - m;
+    const barColor = p >= 100 ? 'bg-cm-pos' : p >= 92 ? 'bg-cm-gold' : 'bg-cm-neg';
+    const dot = p >= 100 ? 'bg-cm-pos' : p >= 92 ? 'bg-cm-gold' : 'bg-cm-neg';
+    return `
+      <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+        <td class="px-4 py-2.5 text-left font-medium text-cm-ink dark:text-slate-100">
+          <span class="inline-flex items-center gap-2"><span class="w-2 h-2 rounded-full ${dot}"></span>${esc(n)}</span>
+        </td>
+        <td class="px-4 py-2.5 text-right tabular">${money(v)}</td>
+        <td class="px-4 py-2.5 text-right tabular text-slate-500 dark:text-slate-400">${money(m)}</td>
+        <td class="px-4 py-2.5">
+          <div class="flex items-center justify-end gap-2.5">
+            <div class="w-20 sm:w-28 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width:${Math.max(0, Math.min(p, 100))}%"></div>
+            </div>
+            <span class="tabular text-xs font-semibold w-10 text-right">${m > 0 ? p.toFixed(0) + '%' : '—'}</span>
+          </div>
+        </td>
+        <td class="px-4 py-2.5 text-right tabular font-semibold ${claseColor(dif)}">${dif >= 0 ? '+' : ''}${money(dif)}</td>
+      </tr>`;
+  };
+
+  $('o3').innerHTML = `
+    <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+      <table class="w-full text-sm border-collapse">
+        <thead class="bg-slate-50 dark:bg-[#0F141B] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <tr>
+            <th class="px-4 py-3 text-left font-semibold">Sección</th>
+            <th class="px-4 py-3 text-right font-semibold">Venta ayer</th>
+            <th class="px-4 py-3 text-right font-semibold">Proyectado</th>
+            <th class="px-4 py-3 text-right font-semibold">Cumplimiento</th>
+            <th class="px-4 py-3 text-right font-semibold">Diferencia</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          ${l.map(([n, v, m]) => rowHtml(n, v, m)).join('')}
+        </tbody>
+        <tfoot class="bg-slate-50 dark:bg-[#0F141B] font-bold border-t border-slate-200 dark:border-slate-700">
+          ${rowHtml('Total', totReal, totObj)}
+        </tfoot>
+      </table>
+    </div>`;
+}
+
+// ================= Eventos de Tabs, Búsqueda y Filtros =================
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.remove('border-cm-gold', 'text-cm-ink', 'dark:text-white', 'font-semibold');
+      b.classList.add('border-transparent', 'text-slate-500', 'dark:text-slate-400', 'font-medium');
+    });
+    btn.classList.add('border-cm-gold', 'text-cm-ink', 'dark:text-white', 'font-semibold');
+    btn.classList.remove('border-transparent', 'text-slate-500', 'dark:text-slate-400', 'font-medium');
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+    $(btn.dataset.tab).classList.remove('hidden');
+  };
+});
+
+$('search1').oninput = renderAyer;
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.onclick = () => {
+    filterAyer = btn.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach(b => {
+      b.className = 'filter-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer';
+    });
+    btn.className = 'filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-cm-ink dark:text-white shadow-sm cursor-pointer';
+    renderAyer();
+  };
+});
+
+document.querySelectorAll('.mes-mode-btn').forEach(btn => {
+  btn.onclick = () => {
+    mesMode = btn.dataset.mmode;
+    document.querySelectorAll('.mes-mode-btn').forEach(b => {
+      b.className = 'mes-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer';
+    });
+    btn.className = 'mes-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-cm-ink dark:text-white shadow-sm cursor-pointer';
+    renderAvanceMensual();
+  };
+});
+
+// ================= Drag & Drop y Carga de Archivos =================
+async function handleFile(n, fn, file) {
+  if (!file) return;
+  $(`f${n}Status`).textContent = `Leyendo ${file.name}…`;
+  try {
+    const filas = await leer(file);
+    await fn(filas);
+    $(`f${n}Status`).textContent = `Cargado: ${file.name}`;
+    notify(`Archivo procesado: ${file.name}`, 'pos');
+  } catch (e) {
+    $(`f${n}Status`).textContent = `Error: ${e.message}`;
+    notify(e.message, 'neg');
+  }
+}
+
+[[1, ayer], [2, base], [3, decrementos], [4, acumuladoMensual]].forEach(([n, fn]) => {
+  const dz = $(`dz${n}`);
+  const input = $(`f${n}`);
+  dz.onclick = () => input.click();
+  input.onchange = e => handleFile(n, fn, e.target.files[0]);
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drop-active'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault();
+    dz.classList.remove('drop-active');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(n, fn, file);
+  });
+});
+
+// ================= Fecha, Porcentaje e Inicio =================
+const now = new Date();
+$('hoy').value = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+$('hoy').onchange = () => { if ($('hoy').value) mostrar(); };
+$('pct').onchange = mostrar;
+cargarBase();
+
+// ================= Datos de ejemplo City Market =================
+$('demo').onclick = () => {
+  ayer([
+    ['Sección', 'Importe venta', 'Importe venta comparativo', 'Var. Importe Venta'],
+    ['32 - FRUTAS Y VERDURAS', 218000, 203249, 14751],
+    ['61 - SALCHICHONERIA Y QUESOS', 148500, 160981, -12481],
+    ['12 - CARNES', 146000, 139862, 6138],
+    ['11 - LACTEOS', 52000, 56652, -4652],
+    ['22 - PESCADOS Y MARISCOS', 41500, 37028, 4472],
+    ['80 - LECHE FRESCA', 31200, 30388, 812],
+    ['55 - CONGELADOS', 27400, 29186, -1786],
+    ['88 - HUEVO', 26800, 25294, 1506],
+  ]);
+
+  prueba = {
+    '32 - FRUTAS Y VERDURAS': 203249,
+    '61 - SALCHICHONERIA Y QUESOS': 160981,
+    '12 - CARNES': 139862,
+    '11 - LACTEOS': 56652,
+    '22 - PESCADOS Y MARISCOS': 37028,
+    '80 - LECHE FRESCA': 30388,
+    '55 - CONGELADOS': 29186,
+    '88 - HUEVO': 25294,
+  };
+
+  $('hoy').value = '2027-01-01';
+  $('pct').value = '10';
+  pintarMeta('2026-01-02', {
+    '4 - PERECEDEROS\t32 - FRUTAS Y VERDURAS': 203249,
+    '4 - PERECEDEROS\t61 - SALCHICHONERIA Y QUESOS': 160981,
+    '4 - PERECEDEROS\t12 - CARNES': 139862,
+    '4 - PERECEDEROS\t11 - LACTEOS': 56652,
+    '4 - PERECEDEROS\t22 - PESCADOS Y MARISCOS': 37028,
+    '4 - PERECEDEROS\t80 - LECHE FRESCA': 30388,
+    '4 - PERECEDEROS\t55 - CONGELADOS': 29186,
+    '4 - PERECEDEROS\t88 - HUEVO': 25294,
+    '4 - PERECEDEROS\t54 - FLORERIA Y PLANTAS NATURALES': 6794,
+    '4 - PERECEDEROS\t60 - CONGELADOS Y LECHES IVA': 4463,
+    '4 - PERECEDEROS\t455 - CONGELADOS IEPS': 2216,
+    '4 - PERECEDEROS\t432 - FRUTAS Y VERDURAS IEPS': 1428,
+    '4 - PERECEDEROS\tOtras secciones perecederos': 1799,
+    '1 - ABARROTES\t1 - ABARROTES': 423487,
+    '17 - PANADERIA Y TORTILLERIA\t17 - PANADERIA Y TORTILLERIA': 115799,
+    '15 - HIGIENE, SALUD Y BELLEZA\t15 - HIGIENE, SALUD Y BELLEZA': 105415,
+    '7 - ALIMENTACION\t7 - ALIMENTACION': 79665,
+    '16 - HOGAR\t16 - HOGAR': 16862,
+    '14 - MARCA PROPIA\t14 - MARCA PROPIA': 10478,
+    '8 - MERCADOTECNIA\t8 - MERCADOTECNIA': 5597,
+    '3 - TEXTIL\t3 - TEXTIL': 2546,
+    '12 - LINEAS GENERALES\t12 - LINEAS GENERALES': 2003,
+    '11 - TECNOLOGIA\t11 - TECNOLOGIA': 800,
+  });
+
+  decrementos([
+    ['División', 'Sección', 'Producto', 'Importe venta', 'Importe venta comp.', 'Var. Importe Venta', 'Unidades venta', 'Unidades comp.', 'Unidades var', 'Unidades inventario', 'Unidades tránsito'],
+    ['4 - PERECEDEROS', '12 - CARNES', '2611720000003 - RIB EYE RES PRIME 1KG', 1047.33, 35526.20, -34478.27, 0.87, 25.39, -24.52, -29, 0],
+    ['4 - PERECEDEROS', '12 - CARNES', '2610907000003 - FILETE RES ENTERO LIMPIO 1KG', 11394.36, 40188.10, -28793.74, 18.38, 64.4, -46.02, -31, 0],
+    ['4 - PERECEDEROS', '32 - FRUTAS Y VERDURAS', '2301 - UVA BLANCA SIN SEMILLA 1KG', 23016.12, 45587.87, -22571.75, 184.38, 464.27, -279.89, 953, 0],
+    ['4 - PERECEDEROS', '22 - PESCADOS Y MARISCOS', '2640758000006 - KING CRAB ESPECIAL 1KG', 0, 16723.56, -16723.56, 0, 3.81, -3.81, 14, 0],
+    ['4 - PERECEDEROS', '61 - SALCHICHONERIA Y QUESOS', '8410468004557 - JAMON IBERICO DE BELLOTA LONCHEA', 0, 11957, -11957, 0, 11, -11, 0, 0],
+    ['1 - ABARROTES', '84 - VINOS Y LICORES HASTA 14 GL', '8436014241849 - VINO TINTO UNICO VEGA SICILIA ESPAÑ', 0, 11877.32, -11877.32, 0, 2, -2, 0, 0],
+    ['17 - PANADERIA Y TORTILLERIA', '33 - PANADERIA', '2661228000005 - BAGUETTE REPOSADA 1 PZA', 5586, 10379.30, -4793.30, 114, 217, -103, 0, 0],
+    ['15 - HIGIENE, SALUD Y BELLEZA', '38 - PERFUMERIA, ACC.', '875118008275 - TABLA DE BAMBU PARA CORTAR', 330.17, 3720.69, -3390.52, 1, 4, -3, 4, 0]
+  ]);
+
+  $('f1Status').textContent = 'Mostrando datos reales de ejemplo (01/01/2027)';
+  $('f3Status').textContent = 'Mostrando ejemplo de aclaración (8 productos)';
+
+  mesVentaRows = [
+    { div: '4 - PERECEDEROS', sec: '32 - FRUTAS Y VERDURAS', fecha: '2027-01-01', imp: 5840000 },
+    { div: '4 - PERECEDEROS', sec: '61 - SALCHICHONERIA Y QUESOS', fecha: '2027-01-01', imp: 4320000 },
+    { div: '4 - PERECEDEROS', sec: '12 - CARNES', fecha: '2027-01-01', imp: 3980000 },
+    { div: '4 - PERECEDEROS', sec: '11 - LACTEOS', fecha: '2027-01-01', imp: 1590000 },
+    { div: '1 - ABARROTES', sec: '1 - ABARROTES', fecha: '2027-01-01', imp: 11900000 },
+    { div: '17 - PANADERIA Y TORTILLERIA', sec: '17 - PANADERIA Y TORTILLERIA', fecha: '2027-01-01', imp: 3250000 },
+    { div: '15 - HIGIENE, SALUD Y BELLEZA', sec: '15 - HIGIENE, SALUD Y BELLEZA', fecha: '2027-01-01', imp: 2980000 },
+    { div: '7 - ALIMENTACION', sec: '7 - ALIMENTACION', fecha: '2027-01-01', imp: 2150000 },
+  ];
+  mesPruebaMeta = {
+    '4 - PERECEDEROS\t32 - FRUTAS Y VERDURAS': 5500000,
+    '4 - PERECEDEROS\t61 - SALCHICHONERIA Y QUESOS': 4200000,
+    '4 - PERECEDEROS\t12 - CARNES': 3750000,
+    '4 - PERECEDEROS\t11 - LACTEOS': 1550000,
+    '1 - ABARROTES\t1 - ABARROTES': 11200000,
+    '17 - PANADERIA Y TORTILLERIA\t17 - PANADERIA Y TORTILLERIA': 3000000,
+    '15 - HIGIENE, SALUD Y BELLEZA\t15 - HIGIENE, SALUD Y BELLEZA': 2800000,
+    '7 - ALIMENTACION\t7 - ALIMENTACION': 2050000,
+  };
+  $('f4Status').textContent = 'Mostrando ejemplo de avance mensual';
+  renderAvanceMensual();
+  notify('Datos de ejemplo actualizados (Ref. 02-ene-26).', 'gold');
+};
