@@ -425,13 +425,48 @@ function setEstado(texto, color = 'slate') {
   $('est').textContent = texto;
 }
 
+// Sanitiza llaves para Firebase Realtime Database (no permite \t, ., #, $, [, ], /)
+const fbEncodeKey = k => String(k).replace(/[\t.#$\[\]\/]/g, c => ({
+  '\t': '___TAB___', '.': '___DOT___', '#': '___HSH___',
+  '$': '___DOL___', '[': '___OBR___', ']': '___CBR___', '/': '___SLS___'
+}[c]));
+const fbDecodeKey = k => String(k)
+  .replace(/___TAB___/g, '\t').replace(/___DOT___/g, '.')
+  .replace(/___HSH___/g, '#').replace(/___DOL___/g, '$')
+  .replace(/___OBR___/g, '[').replace(/___CBR___/g, ']')
+  .replace(/___SLS___/g, '/');
+
+function encodeHistoricoForFb(obj) {
+  const out = {};
+  for (const [fecha, secs] of Object.entries(obj || {})) {
+    const inner = {};
+    for (const [k, v] of Object.entries(secs || {})) {
+      inner[fbEncodeKey(k)] = v;
+    }
+    out[fecha] = inner;
+  }
+  return out;
+}
+
+function decodeHistoricoFromFb(obj) {
+  const out = {};
+  for (const [fecha, secs] of Object.entries(obj || {})) {
+    const inner = {};
+    for (const [k, v] of Object.entries(secs || {})) {
+      inner[fbDecodeKey(k)] = v;
+    }
+    out[fecha] = inner;
+  }
+  return out;
+}
+
 async function guardarBase() {
   setEstado('Guardando base en la nube…', 'gold');
   try {
     await idbSet(dias);
   } catch {}
   try {
-    const ok = window.fbSave ? await window.fbSave('historico', dias) : false;
+    const ok = window.fbSave ? await window.fbSave('historico', encodeHistoricoForFb(dias)) : false;
     const n = Object.keys(dias).length;
     if (ok) {
       setEstado(`Base sincronizada en la nube: ${n} día${n === 1 ? '' : 's'}`, 'pos');
@@ -453,8 +488,11 @@ async function cargarBase() {
     let d = null;
     if (window.fbLoad) {
       setEstado('Sincronizando desde la nube…', 'gold');
-      d = await window.fbLoad('historico');
-      if (d) { try { await idbSet(d); } catch {} }
+      const raw = await window.fbLoad('historico');
+      if (raw) {
+        d = decodeHistoricoFromFb(raw);
+        try { await idbSet(d); } catch {}
+      }
     }
     if (!d) {
       try { d = await idbGet(); } catch {}
