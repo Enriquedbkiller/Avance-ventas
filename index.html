@@ -276,9 +276,58 @@
   </section>
 
   <footer class="text-center text-xs text-slate-400 pb-4">
-    Los archivos se procesan localmente en tu navegador. La base histórica se almacena en IndexedDB de este equipo.
+    Los archivos se procesan en tu navegador y se sincronizan en la nube con Firebase Realtime Database para verse en cualquier dispositivo.
   </footer>
 </div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getDatabase, ref, set, get, remove } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCPXatJcklFAUxrB9KNlB7Selo8tSa89gk",
+  authDomain: "city-market-ventas.firebaseapp.com",
+  databaseURL: "https://city-market-ventas-default-rtdb.firebaseio.com",
+  projectId: "city-market-ventas",
+  storageBucket: "city-market-ventas.firebasestorage.app",
+  messagingSenderId: "630073111988",
+  appId: "1:630073111988:web:428a2a832894a33186eee1",
+  measurementId: "G-MFZVNBREX0"
+};
+
+const fbApp = initializeApp(firebaseConfig);
+const rtdb = getDatabase(fbApp);
+
+// Exportar helpers de nube al scope global
+window.fbSave = async (path, data) => {
+  try {
+    await set(ref(rtdb, 'cm_sf_ventas/' + path), data);
+    return true;
+  } catch (e) {
+    console.error('Error guardando en Firebase:', e);
+    return false;
+  }
+};
+window.fbLoad = async (path) => {
+  try {
+    const snap = await get(ref(rtdb, 'cm_sf_ventas/' + path));
+    return snap.exists() ? snap.val() : null;
+  } catch (e) {
+    console.error('Error leyendo de Firebase:', e);
+    return null;
+  }
+};
+window.fbRemove = async (path) => {
+  try {
+    await remove(ref(rtdb, 'cm_sf_ventas/' + path));
+    return true;
+  } catch (e) {
+    console.error('Error borrando de Firebase:', e);
+    return false;
+  }
+};
+if (typeof window.onFirebaseReady === 'function') window.onFirebaseReady();
+</script>
 
 <script>
 // ================= Utilidades =================
@@ -377,30 +426,39 @@ function setEstado(texto, color = 'slate') {
 }
 
 async function guardarBase() {
-  setEstado('Guardando base en IndexedDB…', 'gold');
+  setEstado('Guardando base en la nube…', 'gold');
   try {
     await idbSet(dias);
+  } catch {}
+  try {
+    const ok = window.fbSave ? await window.fbSave('historico', dias) : false;
     const n = Object.keys(dias).length;
-    setEstado(`Base guardada: ${n} día${n === 1 ? '' : 's'} registrado${n === 1 ? '' : 's'} (IndexedDB)`, 'pos');
-    $('clearBase').classList.remove('hidden');
-    notify(`Base histórica guardada (${n} días).`, 'pos');
-  } catch {
-    try {
-      localStorage.setItem('cm_base_fallback', JSON.stringify(dias));
-      const n = Object.keys(dias).length;
-      setEstado(`Base guardada en localStorage: ${n} días`, 'pos');
+    if (ok) {
+      setEstado(`Base sincronizada en la nube: ${n} día${n === 1 ? '' : 's'}`, 'pos');
       $('clearBase').classList.remove('hidden');
-    } catch {
-      setEstado('No se pudo guardar la base en el navegador.', 'neg');
-      notify('Error al guardar la base histórica.', 'neg');
+      notify(`Base histórica guardada en la nube (${n} días).`, 'pos');
+    } else {
+      setEstado(`Base guardada solo localmente: ${n} días (revisa reglas de Firebase)`, 'gold');
+      $('clearBase').classList.remove('hidden');
+      notify('Guardado local listo. Verifica las reglas de lectura/escritura en Firebase.', 'gold');
     }
+  } catch {
+    setEstado('No se pudo guardar la base en la nube.', 'neg');
+    notify('Error al guardar la base histórica.', 'neg');
   }
 }
 
 async function cargarBase() {
   try {
     let d = null;
-    try { d = await idbGet(); } catch {}
+    if (window.fbLoad) {
+      setEstado('Sincronizando desde la nube…', 'gold');
+      d = await window.fbLoad('historico');
+      if (d) { try { await idbSet(d); } catch {} }
+    }
+    if (!d) {
+      try { d = await idbGet(); } catch {}
+    }
     if (!d) {
       try { d = JSON.parse(localStorage.getItem('cm_base_fallback') || 'null'); } catch {}
     }
@@ -414,6 +472,30 @@ async function cargarBase() {
       setEstado('Sin base histórica guardada', 'slate');
       $('clearBase').classList.add('hidden');
     }
+
+    // Cargar también los últimos reportes diarios sincronizados
+    if (window.fbLoad) {
+      const snapAyer = await window.fbLoad('ayerRows');
+      if (snapAyer && Array.isArray(snapAyer) && snapAyer.length) {
+        ayerRows = snapAyer;
+        hoyVenta = new Map(ayerRows.map(r => [r.sec, r.venta]));
+        $('f1Status').textContent = 'Sincronizado desde la nube';
+        renderAyer();
+        avance();
+      }
+      const snapDec = await window.fbLoad('decRows');
+      if (snapDec && Array.isArray(snapDec) && snapDec.length) {
+        decRows = snapDec;
+        $('f3Status').textContent = 'Sincronizado desde la nube';
+        renderDecrementos();
+      }
+      const snapMes = await window.fbLoad('mesVentaRows');
+      if (snapMes && Array.isArray(snapMes) && snapMes.length) {
+        mesVentaRows = snapMes;
+        $('f4Status').textContent = 'Sincronizado desde la nube';
+        renderAvanceMensual();
+      }
+    }
   } catch {
     setEstado('No se pudo leer la base guardada.', 'neg');
   }
@@ -422,6 +504,7 @@ async function cargarBase() {
 $('clearBase').onclick = async () => {
   try { await idbClear(); } catch {}
   try { localStorage.removeItem('cm_base_fallback'); } catch {}
+  if (window.fbRemove) await window.fbRemove('historico');
   dias = null; meta = null;
   $('kpiMeta').textContent = '—';
   $('kpiMetaSub').textContent = 'Requiere base del año anterior';
@@ -521,6 +604,7 @@ function ayer(filas) {
 
   renderAyer();
   avance();
+  if (window.fbSave) window.fbSave('ayerRows', ayerRows);
 }
 
 function renderAyer() {
@@ -798,6 +882,7 @@ function decrementos(filas) {
   decSelectedSec = '';
   decSearchProd = '';
   renderDecrementos();
+  if (window.fbSave) window.fbSave('decRows', decRows);
 }
 
 function renderDecrementos() {
@@ -1032,6 +1117,7 @@ function acumuladoMensual(filas) {
   mesVentaRows = rows;
   mesPruebaMeta = null;
   renderAvanceMensual();
+  if (window.fbSave) window.fbSave('mesVentaRows', mesVentaRows);
 }
 
 function renderAvanceMensual() {
@@ -1530,8 +1616,8 @@ const now = new Date();
 $('hoy').value = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 $('hoy').onchange = () => { if ($('hoy').value) mostrar(); };
 $('pct').onchange = mostrar;
-cargarBase();
-
+window.onFirebaseReady = cargarBase;
+if (window.fbLoad) cargarBase();
 // ================= Datos de ejemplo City Market =================
 $('demo').onclick = () => {
   ayer([
