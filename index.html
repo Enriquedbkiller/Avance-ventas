@@ -235,9 +235,17 @@
     <div id="tab1" class="tab-panel hidden p-4 sm:p-6 space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <input id="search1" type="search" placeholder="Buscar sección…" class="w-full sm:w-72 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0F141B] px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cm-gold">
-        <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0F141B] self-start">
-          <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-cm-ink dark:text-white shadow-sm cursor-pointer">Todas</button>
-          <button type="button" data-filter="neg" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer">Solo negativas</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0F141B]">
+            <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-cm-ink dark:text-white shadow-sm cursor-pointer">Todas</button>
+            <button type="button" data-filter="neg" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer">Solo negativas</button>
+          </div>
+          <button type="button" id="dlAyerNeg" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cm-neg/10 hover:bg-cm-neg/20 text-cm-neg dark:text-red-400 border border-cm-neg/20 text-xs font-semibold transition cursor-pointer">
+            PNG Decrementos
+          </button>
+          <button type="button" id="dlAyerPos" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cm-pos/10 hover:bg-cm-pos/20 text-cm-pos dark:text-emerald-400 border border-cm-pos/20 text-xs font-semibold transition cursor-pointer">
+            PNG Crecimientos
+          </button>
         </div>
       </div>
       <div id="o1">
@@ -249,6 +257,14 @@
 
     <!-- TAB 3: Meta de hoy (364 días) -->
     <div id="tab2" class="tab-panel hidden p-4 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" id="dlMetaDiv" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cm-ink hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer">
+          PNG Divisiones
+        </button>
+        <button type="button" id="dlMetaSec" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cm-gold hover:bg-[#9D7B48] text-white text-xs font-semibold transition cursor-pointer">
+          PNG Secciones (2 imágenes)
+        </button>
+      </div>
       <div id="o2">
         <div class="text-center py-10 text-sm text-slate-500 dark:text-slate-400">
           Sube la base del año anterior para proyectar la meta de hoy por división y sección.
@@ -1787,6 +1803,303 @@ $('demo').onclick = () => {
   renderAvanceMensual();
   notify('Datos de ejemplo actualizados (Ref. 02-ene-26).', 'gold');
 };
+
+// ================= Exportación a imágenes PNG de alta resolución (2x) =================
+let lastMetaExport = null;
+
+function downloadTablePng({ title, subtitle, headers, rows, totalRow, fileName }) {
+  if (!rows || !rows.length) {
+    notify('No hay datos para exportar en esta vista.', 'neg');
+    return;
+  }
+  const scale = 2;
+  const padX = 28;
+  const headerH = 74;
+  const theadH = 38;
+  const rowH = 30;
+  const footH = totalRow ? 38 : 0;
+  const padBottom = 22;
+
+  const colWidths = headers.map(h => h.w);
+  const tableW = colWidths.reduce((a, b) => a + b, 0);
+  const W = tableW + padX * 2;
+  const H = headerH + theadH + rows.length * rowH + footH + padBottom;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // Fondo blanco limpio
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // Encabezado ejecutivo oscuro
+  ctx.fillStyle = '#1B2430';
+  ctx.fillRect(0, 0, W, headerH);
+  ctx.fillStyle = '#B08D57';
+  ctx.fillRect(0, headerH - 4, W, 4);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 20px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, padX, 28);
+
+  ctx.fillStyle = '#DFC498';
+  ctx.font = '500 12px Inter, system-ui, sans-serif';
+  ctx.fillText(subtitle || 'City Market Santa Fe · Sucursal 379', padX, 52);
+
+  // Cabecera de tabla
+  let y = headerH;
+  ctx.fillStyle = '#F1F5F9';
+  ctx.fillRect(padX, y, tableW, theadH);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 11px Inter, system-ui, sans-serif';
+  let x = padX;
+  headers.forEach(h => {
+    ctx.textAlign = h.align || 'left';
+    const tx = h.align === 'right' ? x + h.w - 10 : x + 10;
+    ctx.fillText(h.label.toUpperCase(), tx, y + theadH / 2);
+    x += h.w;
+  });
+  y += theadH;
+
+  // Filas de datos
+  rows.forEach((r, idx) => {
+    ctx.fillStyle = r.isGroup ? '#F3EDE2' : (idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF');
+    ctx.fillRect(padX, y, tableW, rowH);
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, y + rowH);
+    ctx.lineTo(padX + tableW, y + rowH);
+    ctx.stroke();
+
+    x = padX;
+    r.cells.forEach((cell, cIdx) => {
+      const h = headers[cIdx];
+      ctx.textAlign = h.align || 'left';
+      const tx = h.align === 'right' ? x + h.w - 10 : x + 10;
+      const isObj = cell && typeof cell === 'object';
+      const text = String(isObj ? cell.text : cell ?? '');
+      ctx.fillStyle = (isObj && cell.color) ? cell.color : '#1B2430';
+      ctx.font = (r.isGroup || (isObj && cell.bold)) ? 'bold 12px Inter, system-ui, sans-serif' : '500 12px Inter, system-ui, sans-serif';
+      const maxChars = Math.max(8, Math.floor((h.w - 18) / 6.8));
+      ctx.fillText(text.length > maxChars ? text.slice(0, maxChars - 1) + '…' : text, tx, y + rowH / 2);
+      x += h.w;
+    });
+    y += rowH;
+  });
+
+  // Fila de totales
+  if (totalRow) {
+    ctx.fillStyle = '#1B2430';
+    ctx.fillRect(padX, y, tableW, footH);
+    x = padX;
+    totalRow.forEach((cell, cIdx) => {
+      const h = headers[cIdx];
+      ctx.textAlign = h.align || 'left';
+      const tx = h.align === 'right' ? x + h.w - 10 : x + 10;
+      const isObj = cell && typeof cell === 'object';
+      ctx.fillStyle = (isObj && cell.color) ? cell.color : '#FFFFFF';
+      ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+      ctx.fillText(String(isObj ? cell.text : cell ?? ''), tx, y + footH / 2);
+      x += h.w;
+    });
+  }
+
+  canvas.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, 'image/png');
+}
+
+function getAyerPngHeaders() {
+  return [
+    { label: 'Sección', w: 320, align: 'left' },
+    { label: 'Venta ayer', w: 120, align: 'right' },
+    { label: 'Año anterior', w: 120, align: 'right' },
+    { label: 'Variación', w: 120, align: 'right' },
+    { label: '% Var.', w: 90, align: 'right' },
+  ];
+}
+
+function exportarAyer(tipo) {
+  if (!ayerRows || !ayerRows.length) {
+    notify('Primero carga el reporte de Tableau (Venta de ayer).', 'neg');
+    return;
+  }
+  const filtradas = tipo === 'neg'
+    ? ayerRows.filter(r => r.vari < 0).sort((a, b) => a.vari - b.vari)
+    : ayerRows.filter(r => r.vari > 0).sort((a, b) => b.vari - a.vari);
+
+  if (!filtradas.length) {
+    notify(tipo === 'neg' ? 'No hay secciones con decremento.' : 'No hay secciones con crecimiento.', 'gold');
+    return;
+  }
+
+  const totV = filtradas.reduce((s, r) => s + r.venta, 0);
+  const totC = filtradas.reduce((s, r) => s + r.comp, 0);
+  const totVar = filtradas.reduce((s, r) => s + r.vari, 0);
+  const colorVar = tipo === 'neg' ? '#C22F2F' : '#14795A';
+
+  downloadTablePng({
+    title: tipo === 'neg' ? 'Venta de ayer — Secciones con Decremento' : 'Venta de ayer — Secciones con Crecimiento',
+    subtitle: `City Market Santa Fe · ${$('hoy').value} · ${filtradas.length} secciones`,
+    headers: getAyerPngHeaders(),
+    rows: filtradas.map(r => ({
+      cells: [
+        r.sec,
+        money(r.venta),
+        { text: money(r.comp), color: '#64748B' },
+        { text: (r.vari > 0 ? '+' : '') + money(r.vari), color: colorVar, bold: true },
+        { text: r.comp ? (r.vari > 0 ? '+' : '') + (r.vari / r.comp * 100).toFixed(1) + '%' : '—', color: colorVar, bold: true },
+      ]
+    })),
+    totalRow: [
+      `Total (${filtradas.length} secciones)`,
+      money(totV),
+      money(totC),
+      { text: (totVar > 0 ? '+' : '') + money(totVar), color: '#DFC498' },
+      { text: totC ? (totVar > 0 ? '+' : '') + (totVar / totC * 100).toFixed(1) + '%' : '—', color: '#DFC498' }
+    ],
+    fileName: tipo === 'neg' ? `venta-ayer-decrementos-${$('hoy').value}.png` : `venta-ayer-crecimientos-${$('hoy').value}.png`
+  });
+  notify(tipo === 'neg' ? 'Descargando imagen de decrementos…' : 'Descargando imagen de crecimientos…', 'pos');
+}
+
+function getMetaDataForExport() {
+  if (!dias) return null;
+  const d = new Date($('hoy').value + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 364);
+  const dia = d.toISOString().slice(0, 10);
+  const datos = dias[dia];
+  if (!datos) return null;
+  const pct = Number($('pct').value) || 0;
+  const f = 1 + pct / 100;
+  const divs = new Map();
+  let tot = 0;
+  for (const [c, v] of Object.entries(datos)) {
+    const [dv, sec] = c.includes('\t') ? c.split('\t') : ['', c];
+    const divName = dv || 'Sin división';
+    if (!divs.has(divName)) divs.set(divName, { t: 0, l: [] });
+    divs.get(divName).t += v;
+    divs.get(divName).l.push([sec, v]);
+    tot += v;
+  }
+  const orden = [...divs.entries()].sort((x, y) => y[1].t - x[1].t);
+  return { dia, pct, f, tot, orden };
+}
+
+if ($('dlAyerNeg')) $('dlAyerNeg').onclick = () => exportarAyer('neg');
+if ($('dlAyerPos')) $('dlAyerPos').onclick = () => exportarAyer('pos');
+
+if ($('dlMetaDiv')) {
+  $('dlMetaDiv').onclick = () => {
+    const info = getMetaDataForExport();
+    if (!info) {
+      notify('Primero carga la base histórica para exportar la meta.', 'neg');
+      return;
+    }
+    const { dia, pct, f, tot, orden } = info;
+    downloadTablePng({
+      title: `Venta Proyectada por División (+${pct}%)`,
+      subtitle: `City Market Santa Fe · Meta hoy: ${$('hoy').value} · Ref. 364 días: ${dia}`,
+      headers: [
+        { label: 'División', w: 320, align: 'left' },
+        { label: 'Año anterior', w: 140, align: 'right' },
+        { label: `Proyectado +${pct}%`, w: 150, align: 'right' },
+        { label: 'Part. %', w: 100, align: 'right' },
+      ],
+      rows: orden.map(([d, o]) => ({
+        cells: [
+          d,
+          { text: money(o.t), color: '#64748B' },
+          { text: money(o.t * f), bold: true },
+          { text: tot ? (o.t / tot * 100).toFixed(2) + '%' : '—', color: '#64748B' }
+        ]
+      })),
+      totalRow: ['Total general', money(tot), { text: money(tot * f), color: '#DFC498' }, '100.00%'],
+      fileName: `meta-divisiones-${$('hoy').value}.png`
+    });
+    notify('Descargando imagen de divisiones…', 'pos');
+  };
+}
+
+if ($('dlMetaSec')) {
+  $('dlMetaSec').onclick = () => {
+    const info = getMetaDataForExport();
+    if (!info) {
+      notify('Primero carga la base histórica para exportar la meta.', 'neg');
+      return;
+    }
+    const { dia, pct, f, tot, orden } = info;
+    const allRows = [];
+    for (const [d, o] of orden) {
+      allRows.push({
+        isGroup: true,
+        cells: [
+          d,
+          { text: money(o.t), color: '#475569' },
+          { text: money(o.t * f), bold: true },
+          { text: tot ? (o.t / tot * 100).toFixed(2) + '%' : '—', color: '#475569' }
+        ]
+      });
+      o.l.sort((x, y) => y[1] - x[1]).forEach(([sec, v]) => {
+        allRows.push({
+          cells: [
+            '   ' + sec,
+            { text: money(v), color: '#64748B' },
+            money(v * f),
+            { text: tot ? (v / tot * 100).toFixed(2) + '%' : '—', color: '#64748B' }
+          ]
+        });
+      });
+    }
+
+    const mid = Math.ceil(allRows.length / 2);
+    const part1 = allRows.slice(0, mid);
+    const part2 = allRows.slice(mid);
+    const headers = [
+      { label: 'División / Sección', w: 340, align: 'left' },
+      { label: 'Año anterior', w: 130, align: 'right' },
+      { label: `Proyectado +${pct}%`, w: 145, align: 'right' },
+      { label: 'Part. %', w: 95, align: 'right' },
+    ];
+
+    downloadTablePng({
+      title: `Venta Proyectada por Sección (Parte 1 de 2)`,
+      subtitle: `City Market Santa Fe · Meta hoy: ${$('hoy').value} · Ref. ${dia} (+${pct}%)`,
+      headers,
+      rows: part1,
+      totalRow: null,
+      fileName: `meta-secciones-parte1-${$('hoy').value}.png`
+    });
+
+    setTimeout(() => {
+      downloadTablePng({
+        title: `Venta Proyectada por Sección (Parte 2 de 2)`,
+        subtitle: `City Market Santa Fe · Meta hoy: ${$('hoy').value} · Ref. ${dia} (+${pct}%)`,
+        headers,
+        rows: part2,
+        totalRow: ['Total general', money(tot), { text: money(tot * f), color: '#DFC498' }, '100.00%'],
+        fileName: `meta-secciones-parte2-${$('hoy').value}.png`
+      });
+    }, 450);
+
+    notify('Descargando 2 imágenes de secciones en alta resolución…', 'pos');
+  };
+}
 </script>
 </body>
 </html>
