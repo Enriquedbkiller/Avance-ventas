@@ -305,9 +305,11 @@ window.fbSave = async (path, data) => {
     return true;
   } catch (e) {
     console.error('Error guardando en Firebase:', e);
+    window.fbLastError = e && e.message ? e.message : String(e);
     return false;
   }
 };
+
 window.fbLoad = async (path) => {
   try {
     const snap = await get(ref(rtdb, 'cm_sf_ventas/' + path));
@@ -317,6 +319,7 @@ window.fbLoad = async (path) => {
     return null;
   }
 };
+
 window.fbRemove = async (path) => {
   try {
     await remove(ref(rtdb, 'cm_sf_ventas/' + path));
@@ -326,110 +329,103 @@ window.fbRemove = async (path) => {
     return false;
   }
 };
-if (typeof window.onFirebaseReady === 'function') window.onFirebaseReady();
-</script>
 
-<script>
-// ================= Utilidades =================
+// ================= Utilidades y Estado Global =================
 const $ = id => document.getElementById(id);
-let meta = null, hoyVenta = null, prueba = null;
-let dias = null;
-let ayerRows = [], filterAyer = 'all';
-let decRows = [], decSelectedSec = '', decSearchProd = '';
-let mesVentaRows = null, mesMode = 'full', mesPruebaMeta = null;
-let compChart = null;
-let toastTimer = null;
-
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const num = v => {
-  if (typeof v === 'number') return v;
-  let s = String(v ?? '').replace(/[$,%\s]/g, '');
-  if (/^\(.*\)$/.test(s)) s = '-' + s.slice(1, -1);
-  return Number(s) || 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const s = String(v ?? '').replace(/[$,\s]/g, '');
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : 0;
 };
-const money = n => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const claseColor = n => n < 0 ? 'text-cm-neg dark:text-red-400' : 'text-cm-pos dark:text-emerald-400';
+const money = v => '$' + Math.round(Number(v) || 0).toLocaleString('es-MX');
+const claseColor = v => v > 0 ? 'text-cm-pos dark:text-emerald-400' : v < 0 ? 'text-cm-neg dark:text-red-400' : 'text-slate-500 dark:text-slate-400';
 
+let toastTimer = null;
 function notify(msg, tone = 'gold') {
-  const colors = { gold: 'bg-cm-gold', pos: 'bg-cm-pos', neg: 'bg-cm-neg' };
-  $('toastDot').className = `w-2.5 h-2.5 rounded-full shrink-0 ${colors[tone] || colors.gold}`;
-  $('toastText').textContent = msg;
-  $('toast').classList.remove('hidden');
+  const el = $('toast'), dot = $('toastDot'), txt = $('toastText');
+  if (!el || !txt) return;
+  txt.textContent = msg;
+  dot.className = 'w-2.5 h-2.5 rounded-full shrink-0 ' + (tone === 'pos' ? 'bg-cm-pos' : tone === 'neg' ? 'bg-cm-neg' : 'bg-cm-gold');
+  el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 3200);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
 }
 
-// ================= Modo Claro / Oscuro =================
-function applyTheme(dark) {
-  document.documentElement.classList.toggle('dark', dark);
-  $('themeLabel').textContent = dark ? 'Modo claro' : 'Modo oscuro';
-  try { localStorage.setItem('cm_theme', dark ? 'dark' : 'light'); } catch {}
-  if (compChart) renderChartFromLast();
+function setEstado(msg, tone = 'slate') {
+  const est = $('est'), dot = $('estDot');
+  if (est) est.textContent = msg;
+  if (dot) dot.className = 'w-2 h-2 rounded-full ' + (tone === 'pos' ? 'bg-emerald-400' : tone === 'neg' ? 'bg-red-400' : tone === 'gold' ? 'bg-cm-gold' : 'bg-slate-400');
 }
-const savedTheme = (() => { try { return localStorage.getItem('cm_theme'); } catch { return null; } })();
-applyTheme(savedTheme === 'dark');
-$('themeBtn').onclick = () => applyTheme(!document.documentElement.classList.contains('dark'));
 
-// ================= IndexedDB (con respaldo a localStorage) =================
-const DB_NAME = 'citymarket_sf_ventas';
-const STORE_NAME = 'historico';
-const DB_KEY = 'dias_por_fecha';
+// Estado de la aplicación
+let dias = null;
+let meta = null;
+let prueba = null;
+let hoyVenta = null;
+let ayerRows = [];
+let decRows = [];
+let decSelectedSec = '';
+let decSearchProd = '';
+let filterAyer = 'all';
+let compChart = null;
+let mesVentaRows = null;
+let mesPruebaMeta = null;
+let mesMode = 'full';
 
-function openDB() {
-  return new Promise((resolve, reject) => {
-    if (!window.indexedDB) return reject(new Error('IndexedDB no disponible'));
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+// IndexedDB local (caché rápido)
+const IDB_NAME = 'cm_sf_ventas_db';
+const IDB_STORE = 'base';
+const openIDB = () => new Promise((res, rej) => {
+  const r = indexedDB.open(IDB_NAME, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(IDB_STORE);
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+const idbSet = async val => {
+  const db = await openIDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(val, 'historico');
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
   });
-}
-
-async function idbSet(data) {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(data, DB_KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+};
+const idbGet = async () => {
+  const db = await openIDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const q = tx.objectStore(IDB_STORE).get('historico');
+    q.onsuccess = () => res(q.result || null);
+    q.onerror = () => rej(q.error);
   });
-}
-
-async function idbGet() {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const req = tx.objectStore(STORE_NAME).get(DB_KEY);
-    req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error);
+};
+const idbClear = async () => {
+  const db = await openIDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).delete('historico');
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
   });
+};
+
+// Tema claro / oscuro
+if ($('themeBtn')) {
+  $('themeBtn').onclick = () => {
+    const isDark = document.documentElement.classList.toggle('dark');
+    if ($('themeLabel')) $('themeLabel').textContent = isDark ? 'Modo claro' : 'Modo oscuro';
+    if (typeof renderChartFromLast === 'function') renderChartFromLast();
+  };
 }
 
-async function idbClear() {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(DB_KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-function setEstado(texto, color = 'slate') {
-  const dotMap = { pos: 'bg-emerald-400', neg: 'bg-red-400', gold: 'bg-cm-gold', slate: 'bg-slate-400' };
-  $('estDot').className = `w-2 h-2 rounded-full ${dotMap[color] || dotMap.slate}`;
-  $('est').textContent = texto;
-}
-
-// Sanitiza llaves para Firebase Realtime Database (no permite \t, ., #, $, [, ], /)
-const fbEncodeKey = k => String(k).replace(/[\t.#$\[\]\/]/g, c => ({
+// Sanitiza llaves para Firebase Realtime Database (no permite \t, ., #, $, [, ], / ni caracteres de control)
+const fbEncodeKey = k => String(k).replace(/[\x00-\x1F\x7F.#$\[\]\/]/g, c => ({
   '\t': '___TAB___', '.': '___DOT___', '#': '___HSH___',
   '$': '___DOL___', '[': '___OBR___', ']': '___CBR___', '/': '___SLS___'
-}[c]));
+}[c] || ''));
 const fbDecodeKey = k => String(k)
   .replace(/___TAB___/g, '\t').replace(/___DOT___/g, '.')
   .replace(/___HSH___/g, '#').replace(/___DOL___/g, '$')
@@ -443,7 +439,7 @@ function encodeHistoricoForFb(obj) {
     for (const [k, v] of Object.entries(secs || {})) {
       inner[fbEncodeKey(k)] = v;
     }
-    out[fecha] = inner;
+    out[fbEncodeKey(fecha)] = inner;
   }
   return out;
 }
@@ -455,7 +451,7 @@ function decodeHistoricoFromFb(obj) {
     for (const [k, v] of Object.entries(secs || {})) {
       inner[fbDecodeKey(k)] = v;
     }
-    out[fecha] = inner;
+    out[fbDecodeKey(fecha)] = inner;
   }
   return out;
 }
@@ -466,20 +462,36 @@ async function guardarBase() {
     await idbSet(dias);
   } catch {}
   try {
-    const ok = window.fbSave ? await window.fbSave('historico', encodeHistoricoForFb(dias)) : false;
-    const n = Object.keys(dias).length;
+    const encoded = encodeHistoricoForFb(dias);
+    const fechas = Object.keys(encoded);
+    let ok = true;
+    if (window.fbSave) {
+      // Guardar en lotes de 40 días para evitar límites de tamaño de una sola escritura en Realtime Database
+      for (let i = 0; i < fechas.length; i += 40) {
+        const chunk = {};
+        for (const f of fechas.slice(i, i + 40)) {
+          const r = await window.fbSave('historico/' + f, encoded[f]);
+          if (!r) { ok = false; break; }
+        }
+        if (!ok) break;
+      }
+    } else {
+      ok = false;
+    }
+    const n = fechas.length;
     if (ok) {
       setEstado(`Base sincronizada en la nube: ${n} día${n === 1 ? '' : 's'}`, 'pos');
       $('clearBase').classList.remove('hidden');
       notify(`Base histórica guardada en la nube (${n} días).`, 'pos');
     } else {
-      setEstado(`Base guardada solo localmente: ${n} días (revisa reglas de Firebase)`, 'gold');
+      const errTxt = window.fbLastError ? ` (${window.fbLastError})` : '';
+      setEstado(`Base guardada solo localmente: ${n} días`, 'gold');
       $('clearBase').classList.remove('hidden');
-      notify('Guardado local listo. Verifica las reglas de lectura/escritura en Firebase.', 'gold');
+      notify('Error Firebase' + errTxt, 'neg');
     }
-  } catch {
+  } catch (e) {
     setEstado('No se pudo guardar la base en la nube.', 'neg');
-    notify('Error al guardar la base histórica.', 'neg');
+    notify('Error al guardar la base histórica: ' + (e.message || e), 'neg');
   }
 }
 
