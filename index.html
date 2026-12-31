@@ -124,6 +124,12 @@
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-500 dark:text-slate-400 shrink-0">Mayor avance:</span>
+          <span id="kpiMax" class="font-semibold text-cm-pos dark:text-emerald-400 truncate">—</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Botón y zonas de carga Drag & Drop (ocultas por defecto para evitar cambios accidentales) -->
   <div class="flex justify-end">
     <button id="toggleUploadBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161E29] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition shadow-sm cursor-pointer">
@@ -548,6 +554,7 @@ async function cargarBase() {
         ayerRows = snapAyer;
         hoyVenta = new Map(ayerRows.map(r => [r.sec, r.venta]));
         $('f1Status').textContent = 'Sincronizado desde la nube';
+        actualizarKpisAyer();
         renderAyer();
         avance();
       }
@@ -654,25 +661,27 @@ function ayer(filas) {
   prueba = null;
   hoyVenta = sumar(t, a);
 
-  // KPI Venta de ayer y extremos
-  const totV = ayerRows.reduce((q, r) => q + r.venta, 0);
-  const totC = ayerRows.reduce((q, r) => q + r.comp, 0);
-  const totVar = ayerRows.reduce((q, r) => q + r.vari, 0);
-  const pctVar = totC ? (totVar / totC * 100) : 0;
-
-  $('kpiVenta').textContent = money(totV);
-  $('kpiVentaSub').innerHTML = `<span class="${claseColor(totVar)} font-semibold">${totVar >= 0 ? '+' : ''}${pctVar.toFixed(1)}% vs año ant.</span> (${money(totVar)})`;
-
-  if (ayerRows.length) {
-    const minR = ayerRows[0];
-    const maxR = ayerRows[ayerRows.length - 1];
-    $('kpiMin').textContent = `${minR.sec} (${money(minR.vari)})`;
-    $('kpiMax').textContent = `${maxR.sec} (+${money(maxR.vari)})`;
-  }
-
+  actualizarKpisAyer();
   renderAyer();
   avance();
   if (window.fbSave) window.fbSave('ayerRows', ayerRows);
+}
+
+function actualizarKpisAyer() {
+  if (!ayerRows || !ayerRows.length) return;
+  const totV = ayerRows.reduce((q, r) => q + (r.venta || 0), 0);
+  const totC = ayerRows.reduce((q, r) => q + (r.comp || 0), 0);
+  const totVar = ayerRows.reduce((q, r) => q + (r.vari || 0), 0);
+  const pctVar = totC ? (totVar / totC * 100) : 0;
+
+  if ($('kpiVenta')) $('kpiVenta').textContent = money(totV);
+  if ($('kpiVentaSub')) $('kpiVentaSub').innerHTML = `<span class="${claseColor(totVar)} font-semibold">${totVar >= 0 ? '+' : ''}${pctVar.toFixed(1)}% vs año ant.</span> (${money(totVar)})`;
+
+  const orden = [...ayerRows].sort((x, y) => (x.vari || 0) - (y.vari || 0));
+  const minR = orden[0];
+  const maxR = orden[orden.length - 1];
+  if ($('kpiMin')) $('kpiMin').textContent = `${minR.sec} (${money(minR.vari)})`;
+  if ($('kpiMax')) $('kpiMax').textContent = `${maxR.sec} (+${money(maxR.vari)})`;
 }
 
 function renderAyer() {
