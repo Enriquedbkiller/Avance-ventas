@@ -124,14 +124,15 @@
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-500 dark:text-slate-400 shrink-0">Mayor avance:</span>
-          <span id="kpiMax" class="font-semibold text-cm-pos dark:text-emerald-400 truncate">—</span>
-        </div>
-      </div>
-    </div>
-  </section>
+  <!-- Botón y zonas de carga Drag & Drop (ocultas por defecto para evitar cambios accidentales) -->
+  <div class="flex justify-end">
+    <button id="toggleUploadBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161E29] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition shadow-sm cursor-pointer">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+      <span id="toggleUploadLabel">Mostrar opciones de carga</span>
+    </button>
+  </div>
 
-  <!-- Zonas de carga Drag & Drop -->
-  <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+  <section id="uploadSection" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
     <!-- Archivo 1: Reporte de Tableau -->
     <div id="dz1" class="relative bg-white dark:bg-[#161E29] rounded-2xl p-5 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-cm-gold transition flex items-start gap-4 cursor-pointer">
       <div class="w-10 h-10 rounded-xl bg-cm-goldSoft dark:bg-cm-gold/20 text-cm-gold flex items-center justify-center shrink-0">
@@ -275,8 +276,14 @@
     </div>
   </section>
 
+  <footer class="text-center text-xs text-slate-400 pb-4 space-y-3">
+    <p>Los archivos se procesan en tu navegador y se sincronizan en la nube con Firebase Realtime Database para verse en cualquier dispositivo.</p>
+    <div>
+      <button id="toggleUploadBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161E29] hover:border-cm-gold text-xs font-medium text-slate-600 dark:text-slate-300 transition cursor-pointer">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+        <span id="toggleUploadLabel">Mostrar opciones de carga</span>
   <footer class="text-center text-xs text-slate-400 pb-4">
-    Los archivos se procesan en tu navegador y se sincronizan en la nube con Firebase Realtime Database para verse en cualquier dispositivo.
+    <p>Los archivos se procesan en tu navegador y se sincronizan en la nube con Firebase Realtime Database para verse en cualquier dispositivo.</p>
   </footer>
 </div>
 
@@ -418,6 +425,17 @@ if ($('themeBtn')) {
     const isDark = document.documentElement.classList.toggle('dark');
     if ($('themeLabel')) $('themeLabel').textContent = isDark ? 'Modo claro' : 'Modo oscuro';
     if (typeof renderChartFromLast === 'function') renderChartFromLast();
+  };
+}
+
+// Mostrar / ocultar opciones de carga de archivos
+if ($('toggleUploadBtn')) {
+  $('toggleUploadBtn').onclick = () => {
+    const sec = $('uploadSection');
+    const lbl = $('toggleUploadLabel');
+    const willShow = sec.classList.toggle('hidden') === false;
+    lbl.textContent = willShow ? 'Ocultar opciones de carga' : 'Mostrar opciones de carga';
+    if (willShow) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 }
 
